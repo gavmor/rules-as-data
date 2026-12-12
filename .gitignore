@@ -6,3 +6,7 @@
 *.aarch64.elf
 __pycache__/
 *.com
+/.cosmo-sysroot
+/.toolchain
+/vendor
+decisions.edn

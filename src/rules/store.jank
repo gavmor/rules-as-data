@@ -1,0 +1,57 @@
+(ns rules.store
+  "Rule-set persistence and the decision log. Rule sets are EDN files;
+   the log is append-only EDN, one decision per line, so any decision
+   can be replayed from its stored facts + rule version.
+
+   Note: jank has no clojure.edn yet, so reading goes through
+   read-string with *read-eval* bound false."
+  (:require [rules.engine :as engine])
+  (:include "ctime")
+  (:refer-global :rename {std.time epoch-seconds}))
+
+(defn read-edn [s]
+  (binding [*read-eval* false]
+    (read-string s)))
+
+(defn load-ruleset [path]
+  (read-edn (slurp path)))
+
+(defn save-ruleset [path ruleset]
+  (spit path (pr-str ruleset)))
+
+(defonce ^:private counter (atom 0))
+
+(defn decide
+  "Evaluate and build a decision-log entry. Pure apart from id/time."
+  [ruleset input]
+  (let [result (engine/evaluate ruleset input)]
+    {:entry {:id (str "d-" (epoch-seconds cpp/nullptr) "-" (swap! counter inc))
+             :at (epoch-seconds cpp/nullptr)
+             :ruleset (:id ruleset)
+             :version (:version ruleset)
+             :input input
+             :output (:output result)
+             :fired (:fired result)
+             :error (:error result)}
+     :result result}))
+
+(defn append-decision [log-path entry]
+  (spit log-path (str (pr-str entry) "\n") :append true))
+
+(defn read-log [log-path]
+  (try
+    (->> (slurp log-path)
+         (re-seq #"[^\n]+")
+         (mapv read-edn))
+    (catch cpp/jank.runtime.object_ref _ [])
+    (catch cpp/std.exception _ [])))
+
+(defn replay
+  "Re-run a logged decision against a rule set. Returns the fresh
+   result plus whether it reproduces the logged output."
+  [ruleset entry]
+  (let [result (engine/evaluate ruleset (:input entry))]
+    {:result result
+     :reproduces? (and (= (:output result) (:output entry))
+                       (= (:fired result) (:fired entry)))
+     :version-match? (= (:version ruleset) (:version entry))}))

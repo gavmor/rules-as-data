@@ -1,0 +1,49 @@
+(ns rules.engine-test
+  (:require [rules.engine :as engine]
+            [rules.store :as store]))
+
+(def loan (store/load-ruleset "examples/loan-approval.edn"))
+
+(defn check [label expected actual]
+  (println (if (= expected actual) "ok  " "FAIL") label
+           (when (not= expected actual)
+             (str "expected " (pr-str expected) " got " (pr-str actual))))
+  (= expected actual))
+
+(defn -main [& args]
+  (let [results
+        [(check "valid" true (:valid? (engine/validate loan)))
+         (check "prime" {:decision :approve :rate 4.9}
+                (:output (engine/evaluate loan {:age 40 :income 90000
+                                                :employed true :debt-ratio 0.2})))
+         (check "standard" {:decision :approve :rate 7.5}
+                (:output (engine/evaluate loan {:age 30 :income 40000
+                                                :employed true :debt-ratio 0.4})))
+         (check "review" {:decision :manual-review}
+                (:output (engine/evaluate loan {:age 25 :income 25000
+                                                :employed false :debt-ratio 0.6})))
+         (check "default" {:decision :decline}
+                (:output (engine/evaluate loan {:age 16 :income 0
+                                                :employed false :debt-ratio 0.9})))
+         (check "collect" [{:decision :approve :rate 4.9}
+                           {:decision :approve :rate 7.5}
+                           {:decision :manual-review}
+                           {:decision :decline}]
+                (:output (engine/evaluate (assoc loan :hit-policy :collect)
+                                          {:age 40 :income 90000
+                                           :employed true :debt-ratio 0.2})))
+         (check "unique violation" :hit-policy-violation
+                (get-in (engine/evaluate (assoc loan :hit-policy :unique)
+                                         {:age 40 :income 90000
+                                          :employed true :debt-ratio 0.2})
+                        [:error :type]))
+         (check "invalid operator" false
+                (:valid? (engine/validate
+                          (assoc-in loan [:rules 0 :when :age] [:approx 18]))))
+         (let [{:keys [entry]} (store/decide loan {:age 40 :income 90000
+                                                   :employed true :debt-ratio 0.2})]
+           (check "replay reproduces" true
+                  (:reproduces? (store/replay loan entry))))]]
+    (println (if (every? true? results) "ALL PASS" "FAILURES"))
+    (when-not (every? true? results)
+      (throw (ex-info "test failures" {})))))

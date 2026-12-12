@@ -1,0 +1,133 @@
+(ns rules.engine
+  "Deterministic decision-table engine. Rules are data:
+
+   {:id :loan-approval :version 3 :owner \"risk\" :status :approved
+    :effective {:from \"2026-01-01\" :to nil}
+    :inputs [{:name :age :type :number} {:name :employed :type :boolean}]
+    :hit-policy :first            ; :first | :collect | :unique
+    :rules [{:id :r1
+             :when {:age [:>= 18] :employed true}
+             :then {:decision :approve}}
+            {:id :default :when {} :then {:decision :decline}}]}
+
+   A condition is [op value] with op in #{:= :!= :< :<= :> :>= :in
+   :between}, or a bare value for equality. Same inputs + same rule
+   version always give the same output and the same trace.")
+
+(def operators #{:= :!= :< :<= :> :>= :in :between})
+(def hit-policies #{:first :collect :unique})
+(def input-types #{:number :boolean :string :keyword})
+
+(defn- condition-op [condition]
+  (if (vector? condition) (first condition) :=))
+
+(defn- check-condition [input actual condition]
+  (let [op (condition-op condition)
+        expected (if (vector? condition) (second condition) condition)
+        matched? (case op
+                   := (= actual expected)
+                   :!= (not= actual expected)
+                   :< (and (number? actual) (< actual expected))
+                   :<= (and (number? actual) (<= actual expected))
+                   :> (and (number? actual) (> actual expected))
+                   :>= (and (number? actual) (>= actual expected))
+                   :in (boolean (some #(= actual %) expected))
+                   :between (and (number? actual)
+                                 (<= (first expected) actual (second expected)))
+                   false)]
+    {:input input :op op :expected expected :actual actual
+     :matched? matched?}))
+
+(defn validate
+  "Returns {:valid? bool :errors [string]}. Structural validation only:
+   known operators, declared inputs, types, unique rule ids."
+  [ruleset]
+  (let [declared (into {} (map (juxt :name :type) (:inputs ruleset)))
+        errors
+        (cond-> []
+          (not (keyword? (:id ruleset)))
+          (conj "ruleset :id must be a keyword")
+
+          (not (integer? (:version ruleset)))
+          (conj "ruleset :version must be an integer")
+
+          (not (contains? hit-policies (:hit-policy ruleset)))
+          (conj (str "unknown :hit-policy " (:hit-policy ruleset)))
+
+          (empty? (:rules ruleset))
+          (conj "ruleset has no :rules")
+
+          (not= (count (:rules ruleset))
+                (count (distinct (map :id (:rules ruleset)))))
+          (conj "rule :id values must be unique")
+
+          :always
+          (into (for [{:keys [name type]} (:inputs ruleset)
+                      :when (not (contains? input-types type))]
+                  (str "input " name " has unknown :type " type)))
+
+          :always
+          (into (for [rule (:rules ruleset)
+                      [input condition] (:when rule)
+                      :let [op (condition-op condition)]
+                      :when (or (not (contains? declared input))
+                                (not (contains? operators op)))]
+                  (cond
+                    (not (contains? declared input))
+                    (str "rule " (:id rule) " conditions on undeclared input " input)
+                    :else
+                    (str "rule " (:id rule) " uses unknown operator " op)))))]
+    {:valid? (empty? errors) :errors errors}))
+
+(defn evaluate
+  "Evaluate input (map of input name -> value) against a rule set.
+   Returns {:output ... :fired [rule-id] :trace [...] :error nil|map}.
+   :first   -> output of first matching rule
+   :collect -> vector of outputs of all matching rules
+   :unique  -> output of the single matching rule; error if != 1 match"
+  [ruleset input]
+  (let [{:keys [valid? errors]} (validate ruleset)]
+    (if-not valid?
+      {:output nil :fired [] :trace []
+       :error {:type :invalid-ruleset :errors errors}}
+      (let [trace (mapv (fn [rule]
+                          (let [checks (mapv (fn [[name cond]]
+                                               (check-condition name (get input name) cond))
+                                             (:when rule))]
+                            {:rule (:id rule)
+                             :matched? (every? :matched? checks)
+                             :checks checks
+                             :then (:then rule)}))
+                        (:rules ruleset))
+            matched (filterv :matched? trace)
+            fired (mapv :rule matched)]
+        (case (:hit-policy ruleset)
+          :first {:output (:then (first matched)) :fired (vec (take 1 fired))
+                  :trace trace :error nil}
+          :collect {:output (mapv :then matched) :fired fired
+                    :trace trace :error nil}
+          :unique (if (= 1 (count matched))
+                    {:output (:then (first matched)) :fired fired
+                     :trace trace :error nil}
+                    {:output nil :fired fired :trace trace
+                     :error {:type :hit-policy-violation
+                             :policy :unique
+                             :matched fired}}))))))
+
+(defn explain
+  "Human-readable explanation lines for an evaluation result."
+  [{:keys [output fired trace error]}]
+  (concat
+   (for [{:keys [rule matched? checks]} trace]
+     (str (if matched? "FIRED " "  -   ") rule
+          (when (seq checks)
+            (str "  [" (apply str (interpose ", "
+                                      (map (fn [{:keys [input op expected actual matched?]}]
+                                             (str input " " op " " (pr-str expected)
+                                                  " (actual " (pr-str actual) ")"
+                                                  (when-not matched? " x")))
+                                           checks)))
+                 "]"))))
+   [(if error
+      (str "error: " (pr-str error))
+      (str "output: " (pr-str output) "  fired: " (pr-str fired)))]))

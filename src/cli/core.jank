@@ -1,0 +1,40 @@
+(ns cli.core
+  (:require [rules.engine :as engine]
+            [rules.store :as store]))
+
+(defn- usage []
+  (println "usage:")
+  (println "  rules validate <ruleset.edn>")
+  (println "  rules eval <ruleset.edn> <input.edn> [log.edn]")
+  (println "  rules replay <ruleset.edn> <log.edn>"))
+
+(defn -main [& args]
+  (let [[cmd ruleset-path input-path log-path] args]
+    (case cmd
+      "validate"
+      (let [ruleset (store/load-ruleset ruleset-path)
+            {:keys [valid? errors]} (engine/validate ruleset)]
+        (println (:id ruleset) "v" (:version ruleset)
+                 (if valid? "valid" (str "INVALID: " (pr-str errors)))))
+
+      "eval"
+      (let [ruleset (store/load-ruleset ruleset-path)
+            input (store/read-edn (slurp input-path))
+            {:keys [entry result]} (store/decide ruleset input)]
+        (doseq [line (engine/explain result)] (println line))
+        (when log-path
+          (store/append-decision log-path entry)
+          (println "logged" (:id entry) "->" log-path)))
+
+      "replay"
+      (let [ruleset (store/load-ruleset ruleset-path)
+            entries (store/read-log input-path)]
+        (doseq [entry entries]
+          (let [{:keys [reproduces? version-match?]} (store/replay ruleset entry)]
+            (println (str (:id entry) " "
+                          (if reproduces? "reproduces" "DIFFERS")
+                          (when-not version-match?
+                            (str " (logged v" (:version entry)
+                                 ", replayed v" (:version ruleset) ")")))))))
+
+      (usage))))

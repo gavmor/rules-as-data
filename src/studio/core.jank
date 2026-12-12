@@ -1,0 +1,96 @@
+(ns studio.core
+  "Rule Studio: decision-table grid, sample input, evaluate + explain,
+   decision log. Phase 1 of the spec; AI co-author and simulation lab
+   are later phases."
+  (:require [rules.engine :as engine]
+            [rules.store :as store])
+  (:include "plot_bridge.hpp")
+  (:refer-global :rename {ui.begin_window begin-window
+                          ui.end_window end-window
+                          ui.text text
+                          ui.slider_double slider
+                          ui.checkbox checkbox
+                          ui.button button
+                          ui.separator separator
+                          ui.same_line same-line
+                          ui.begin_table begin-table
+                          ui.table_next_row table-next-row
+                          ui.table_next_column table-next-column
+                          ui.end_table end-table}))
+
+(defonce state
+  (atom {:ruleset nil
+         :input {:age 40.0 :income 90000.0 :employed true :debt-ratio 0.2}
+         :result nil
+         :log []
+         :frames 0}))
+
+(defn- ensure-loaded! []
+  (when-not (:ruleset @state)
+    (swap! state assoc
+           :ruleset (store/load-ruleset "examples/loan-approval.edn")
+           :log (store/read-log "decisions.edn"))))
+
+(defn- condition-label [[input condition]]
+  (if (vector? condition)
+    (str input " " (first condition) " " (pr-str (second condition)))
+    (str input " = " (pr-str condition))))
+
+(defn draw-frame! []
+  (ensure-loaded!)
+  (swap! state update :frames inc)
+  (let [{:keys [ruleset input result log frames]} @state]
+    (when (begin-window "Rule Studio")
+      (text (str (:id ruleset) "  v" (:version ruleset)
+                 "  owner " (:owner ruleset)
+                 "  status " (:status ruleset)
+                 "  hit-policy " (:hit-policy ruleset)
+                 "  frame " frames))
+      (separator)
+      ;; Decision table grid
+      (when (begin-table "rules" 3)
+        (table-next-row)
+        (table-next-column) (text "rule")
+        (table-next-column) (text "when")
+        (table-next-column) (text "then")
+        (doseq [rule (:rules ruleset)]
+          (table-next-row)
+          (table-next-column) (text (str (:id rule)))
+          (table-next-column)
+          (text (if (empty? (:when rule))
+                  "(always)"
+                  (apply str (interpose ", " (map condition-label (:when rule))))))
+          (table-next-column) (text (pr-str (:then rule))))
+        (end-table))
+      (separator)
+      ;; Sample input
+      (swap! state update :input assoc
+             :age (slider "age" (:age input) 0.0 100.0)
+             :income (slider "income" (:income input) 0.0 200000.0)
+             :debt-ratio (slider "debt-ratio" (:debt-ratio input) 0.0 1.0)
+             :employed (checkbox "employed" (:employed input)))
+      (when (button "Evaluate")
+        (let [{:keys [entry result]} (store/decide ruleset (:input @state))]
+          (store/append-decision "decisions.edn" entry)
+          (swap! state assoc :result result
+                 :log (conj (:log @state) entry))))
+      (same-line)
+      (when (button "Replay log")
+        (swap! state assoc :result
+               {:output (mapv (fn [entry]
+                                (:reproduces? (store/replay ruleset entry)))
+                              (:log @state))
+                :fired [] :trace [] :error nil}))
+      (separator)
+      (when result
+        (doseq [line (engine/explain result)]
+          (text line)))
+      (separator)
+      (text (str "decision log: " (count log) " entries"))
+      (doseq [entry (take-last 5 log)]
+        (text (str (:id entry) "  " (pr-str (:output entry))
+                   "  fired " (pr-str (:fired entry))))))
+    (end-window)))
+
+(defn -main [& args]
+  (println "studio.core loaded; GUI entry is cpp/gui_main.cpp"))

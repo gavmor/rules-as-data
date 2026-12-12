@@ -61,31 +61,29 @@ jobs:
       - name: Build sysroot
         run: mise exec -- ./scripts/build-sysroot.sh
 
-      - name: Build portable-app.com
-        run: |
-          mise exec -- ./scripts/emit-cpp.sh portable-app.core
-          mise exec -- ./scripts/build-app.sh
+      - name: Engine tests (host jank)
+        run: mise exec -- mise run test
 
-      - name: Build jank-implot.com
-        run: |
-          mise exec -- env GEN_DIR=$PWD/target/gen-gui \
-            ./scripts/emit-cpp.sh app.core
-          mise exec -- env GEN_DIR=$PWD/target/gen-gui \
-            BUILD_DIR=$PWD/target/gui-obj \
-            OUT_BIN=$PWD/target/jank-implot.com \
-            ./scripts/build-gui.sh
+      - name: Build rules.com (CLI)
+        run: mise exec -- mise run cli
+
+      - name: Build rules-studio.com
+        run: mise exec -- mise run studio
 
       - name: Smoke test
         run: |
-          ./target/portable-app.com CI | tee /tmp/portable.out
-          grep -q "Hello from portable jank on CI!" /tmp/portable.out
-          grep -q "2 + 40 = 42" /tmp/portable.out
+          ./target/rules.com validate examples/loan-approval.edn
+          echo '{:age 40 :income 90000 :employed true :debt-ratio 0.2}' > /tmp/input.edn
+          ./target/rules.com eval examples/loan-approval.edn /tmp/input.edn /tmp/decisions.edn | tee /tmp/eval.out
+          grep -q "output: {:decision :approve, :rate 4.9}" /tmp/eval.out
+          ./target/rules.com replay examples/loan-approval.edn /tmp/decisions.edn | tee /tmp/replay.out
+          grep -q "reproduces" /tmp/replay.out
           JANK_GUI_FRAMES=60 timeout 120 xvfb-run -a \
-            -s "-screen 0 1280x800x24" ./target/jank-implot.com \
+            -s "-screen 0 1280x800x24" ./target/rules-studio.com \
             | tee /tmp/gui.out
           grep -q "gui: 60 frames" /tmp/gui.out
-          head -c 6 target/portable-app.com | grep -q MZqFpD
-          head -c 6 target/jank-implot.com | grep -q MZqFpD
+          head -c 6 target/rules.com | grep -q MZqFpD
+          head -c 6 target/rules-studio.com | grep -q MZqFpD
 
       - name: Release
         env:
@@ -93,19 +91,19 @@ jobs:
         run: |
           tag="main-${GITHUB_SHA::7}"
           cd target
-          sha256sum portable-app.com jank-implot.com > SHA256SUMS
+          sha256sum rules.com rules-studio.com > SHA256SUMS
           notes="APE binaries from ${GITHUB_SHA} (green main).
 
-          - \`portable-app.com\`: console sample
-          - \`jank-implot.com\`: native Dear ImGui + ImPlot, state in jank
+          - \`rules.com\`: decision engine CLI (validate/eval/replay)
+          - \`rules-studio.com\`: Rule Studio GUI
 
           Fat APE (x86_64 + aarch64). Linux verified in CI (GUI under
           Xvfb, 60 frames); Windows compiled in; macOS GUI is a stub."
           if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" portable-app.com jank-implot.com \
+            gh release upload "$tag" rules.com rules-studio.com \
               SHA256SUMS --clobber
           else
-            gh release create "$tag" portable-app.com jank-implot.com \
+            gh release create "$tag" rules.com rules-studio.com \
               SHA256SUMS --title "$tag" --notes "$notes" --target "$GITHUB_SHA"
           fi
           echo "released $tag" >> "$GITHUB_STEP_SUMMARY"
