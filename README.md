@@ -9,6 +9,8 @@ replay, and a native Rule Studio — shipped as single
 
 ![Rule Studio running under Xvfb](docs/rules-studio.png)
 
+Full documentation: [docs/index.md](docs/index.md) — getting started, rule authoring, engine semantics, Rule Studio, CLI reference, audit/replay, architecture, development, spec traceability.
+
 ## Status
 
 Phase 1 of the design spec (repository, engine, decision log,
