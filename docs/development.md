@@ -69,9 +69,8 @@ This repo forked from
 it hits friction — hardcoded entry points, missing bridge widgets,
 build-script assumptions — the fix goes **upstream as a PR** on a
 `framework/*` branch, gets verified against the framework's own
-samples, and is merged back here so this repo builds today. Merging
-the upstream PR is the maintainer's call; this repo does not wait
-for it.
+samples, and is merged back here so this repo builds today, without waiting
+for the upstream merge.
 
 App-level workarounds (jank stdlib gaps, EDN reading, exception
 types) stay in this repo and are documented in

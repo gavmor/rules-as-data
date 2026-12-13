@@ -86,7 +86,7 @@ a `main-<sha7>` GitHub release. Red build, no release.
 
 This repo forked from jank-cosmo and uses it as the framework.
 Friction found while building on it is fixed upstream as PRs, then
-merged back here:
+merged back here (first one merged upstream 2026-12-13):
 
 - [jank-cosmo#1](https://github.com/gavmor/jank-cosmo/pull/1):
   `gui_main` entry namespace via defines (was hardcoded `app.core`),
