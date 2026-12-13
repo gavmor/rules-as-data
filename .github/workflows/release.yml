@@ -95,6 +95,13 @@ jobs:
           head -c 6 target/rules.com | grep -q MZqFpD
           head -c 6 target/rules-studio.com | grep -q MZqFpD
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rules-ape
+          path: |
+            target/rules.com
+            target/rules-studio.com
+
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -107,8 +114,9 @@ jobs:
           - \`rules.com\`: decision engine CLI (validate/eval/replay)
           - \`rules-studio.com\`: Rule Studio GUI
 
-          Fat APE (x86_64 + aarch64). Linux verified in CI (GUI under
-          Xvfb, 60 frames); Windows compiled in; macOS GUI is a stub."
+          Fat APE (x86_64 + aarch64). Verified in CI on Linux (GUI under
+          Xvfb), macOS and Windows runners: CLI eval + 60 GUI frames each.
+          BSDs dispatch to the X11 backend (untested)."
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" rules.com rules-studio.com \
               SHA256SUMS --clobber
@@ -117,3 +125,45 @@ jobs:
               SHA256SUMS --title "$tag" --notes "$notes" --target "$GITHUB_SHA"
           fi
           echo "released $tag" >> "$GITHUB_STEP_SUMMARY"
+
+  smoke-macos:
+    needs: build-release
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: rules-ape, path: target }
+      - name: macOS smoke (CLI + studio GUI)
+        run: |
+          chmod +x target/rules.com target/rules-studio.com
+          sh -c './target/rules.com validate examples/loan-approval.edn' | tee /tmp/v.out
+          grep -q valid /tmp/v.out
+          JANK_GUI_FRAMES=60 perl -e 'alarm 120; exec @ARGV' sh -c ./target/rules-studio.com | tee /tmp/gui.out
+          grep -q "gui: 60 frames" /tmp/gui.out
+
+  smoke-windows:
+    needs: build-release
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: rules-ape, path: target }
+      - name: Mesa llvmpipe (runner GPU lacks WGL_ARB_pixel_format)
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://github.com/pal1000/mesa-dist-win/releases/download/24.3.4/mesa3d-24.3.4-release-msvc.7z -OutFile mesa.7z
+          7z x mesa.7z -omesa | Out-Null
+          Copy-Item mesa\x64\*.dll target\
+      - name: Windows smoke (CLI + studio GUI)
+        shell: pwsh
+        run: |
+          $out = & .\target\rules.com validate examples\loan-approval.edn
+          $out
+          if ($out -notmatch "valid") { throw "validate failed" }
+          $env:JANK_GUI_FRAMES = "60"
+          $env:GALLIUM_DRIVER = "llvmpipe"
+          $p = Start-Process -FilePath .\target\rules-studio.com -PassThru -NoNewWindow -RedirectStandardOutput gui.out
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); throw "timed out" }
+          Get-Content gui.out
+          if ($p.ExitCode -ne 0) { throw "exit $($p.ExitCode)" }
+          if ((Get-Content gui.out -Raw) -notmatch "gui: 60 frames") { throw "no frame report" }
