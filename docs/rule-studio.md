@@ -61,8 +61,7 @@ JANK_GUI_FRAMES=60 xvfb-run -a ./target/rules-studio.com
 
 ## Platform notes
 
-Linux/X11 is the verified platform. The Windows backend is compiled
-into the APE but unrun; macOS is a stub in the underlying cosmo-sokol
-shim and the studio will not open a window there. The CLI has no
-display requirement. See
+Linux/X11, macOS (Cocoa/OpenGL via our cosmo-sokol fork) and Windows
+are CI-verified on runners. BSDs dispatch to the X11 backend, unrun.
+The CLI has no display requirement. See
 [Architecture](architecture.md#platform-support).

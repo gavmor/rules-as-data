@@ -41,7 +41,7 @@ From the design spec, and visible in the implementation:
 - `rules.com` — the command-line engine (`validate`, `eval`, `replay`).
 
 Both are fat APE binaries (x86_64 + aarch64) built by CI on every
-green `main` and published as `main-<sha7>` GitHub releases. Linux is
-verified; the Windows backend is compiled in but unrun; macOS is a
-stub in the underlying sokol shim. See
+green `main` and published as `main-<sha7>` GitHub releases. Linux,
+macOS and Windows are CI-verified on runners (CLI + 60 GUI frames);
+BSDs dispatch to the X11 backend, unrun. See
 [Architecture](architecture.md#platform-support).

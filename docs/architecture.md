@@ -67,11 +67,14 @@ bridge widgets (checkbox, separator, same-line, tables).
 |---|---|---|
 | Linux x86_64 | verified | verified (X11, incl. headless Xvfb) |
 | Linux aarch64 | compiled in (fat APE), unrun | compiled in, unrun |
-| Windows | compiled in, unrun | backend compiled in, unrun |
-| macOS / BSD | APE format supports it, unrun | sokol macOS backend is a stub — no window |
+| Windows | CI-verified (runner) | CI-verified (runner, Mesa llvmpipe GL) |
+| macOS | CI-verified (runner) | CI-verified (runner, Cocoa/OpenGL) |
+| BSD | APE format supports it, unrun | X11 backend dispatch, unrun |
 
-"Compiled in" means the code is in the binary; it is not a support
-claim until run on that platform.
+"CI-verified" means the released binary runs on that platform's GitHub
+runner in CI (CLI validate + 60 studio GUI frames). The macOS backend
+lives in our [cosmo-sokol fork](https://github.com/gavmor/cosmo-sokol):
+NSWindow/NSOpenGLView driven from C via the Objective-C runtime.
 
 ## Known implementation notes
 
