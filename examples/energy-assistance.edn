@@ -1,0 +1,26 @@
+{:id :energy-assistance
+ :version 1
+ :owner "policy"
+ :status :approved
+ :effective {:from "2026-01-01" :to nil}
+ :inputs [{:name :household-size :type :number}
+          {:name :monthly-income :type :number}
+          {:name :arrears :type :boolean}
+          {:name :vulnerable :type :boolean}
+          {:name :heating :type :keyword}]
+ :hit-policy :first
+ :rules [{:id :crisis
+          :when {:arrears true :monthly-income [:<= 2500]}
+          :then {:decision :crisis-grant :amount 800}}
+         {:id :full
+          :when {:monthly-income [:<= 1800]}
+          :then {:decision :full-grant :amount 600}}
+         {:id :partial
+          :when {:monthly-income [:<= 2800]}
+          :then {:decision :partial-grant :amount 300}}
+         {:id :vulnerable-review
+          :when {:vulnerable true :monthly-income [:<= 3500]}
+          :then {:decision :manual-review}}
+         {:id :default
+          :when {}
+          :then {:decision :ineligible}}]}

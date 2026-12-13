@@ -11,14 +11,14 @@ State lives in jank; the C++ bridge only draws.
 On the first frame the studio loads, relative to the **working
 directory**:
 
-- `examples/loan-approval.edn` — the rule set shown in the grid;
+- `examples/energy-assistance.edn` — the rule set shown in the grid;
 - `decisions.edn` — the decision log (created on first Evaluate if
   absent; a missing log reads as empty).
 
 Run it from the repository root, or from a directory containing that
 layout. There is no file picker yet (phase 1); to work on another
 rule set, replace the example file or use the CLI. The sample-input
-controls are currently shaped for the loan-approval inputs
+controls are currently shaped for the energy-assistance inputs
 (age / income / debt-ratio sliders, employed checkbox) — a
 schema-driven input panel is future work, tracked in
 [Spec traceability](spec-traceability.md).

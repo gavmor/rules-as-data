@@ -82,6 +82,10 @@ jobs:
           grep -q "passed: 8" /tmp/sim.out
           ./target/rules.com shadow examples/loan-approval.edn examples/loan-approval-v4.edn examples/cases.edn | tee /tmp/shadow.out
           grep -q "2/8 cases change" /tmp/shadow.out
+          ./target/rules.com sim examples/energy-assistance.edn examples/households.edn | tee /tmp/households.out
+          grep -q "passed: 8" /tmp/households.out
+          ./target/rules.com shadow examples/energy-assistance.edn examples/energy-assistance-v2.edn examples/households.edn | tee /tmp/eshadow.out
+          grep -q "4/8 cases change" /tmp/eshadow.out
           ./target/rules.com what-if examples/loan-approval.edn /tmp/input.edn income 10000,25000,40000,90000 | tee /tmp/whatif.out
           grep -q ":manual-review" /tmp/whatif.out
           ./target/rules.com impact examples/loan-approval-v4.edn /tmp/decisions.edn | tee /tmp/impact.out

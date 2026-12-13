@@ -17,7 +17,7 @@ chmod +x rules.com rules-studio.com
 ```
 
 You will also want the `examples/` directory from the repository,
-since the studio loads `examples/loan-approval.edn` relative to the
+since the studio loads `examples/energy-assistance.edn` relative to the
 working directory (see [Rule Studio](rule-studio.md#what-it-loads)).
 
 ## Option B: build from source
