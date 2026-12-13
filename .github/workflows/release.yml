@@ -78,6 +78,16 @@ jobs:
           grep -q "output: {:decision :approve, :rate 4.9}" /tmp/eval.out
           ./target/rules.com replay examples/loan-approval.edn /tmp/decisions.edn | tee /tmp/replay.out
           grep -q "reproduces" /tmp/replay.out
+          ./target/rules.com sim examples/loan-approval.edn examples/cases.edn | tee /tmp/sim.out
+          grep -q "passed: 8" /tmp/sim.out
+          ./target/rules.com shadow examples/loan-approval.edn examples/loan-approval-v4.edn examples/cases.edn | tee /tmp/shadow.out
+          grep -q "2/8 cases change" /tmp/shadow.out
+          ./target/rules.com what-if examples/loan-approval.edn /tmp/input.edn income 10000,40000,90000 | tee /tmp/whatif.out
+          grep -q ":manual-review" /tmp/whatif.out
+          ./target/rules.com impact examples/loan-approval-v4.edn /tmp/decisions.edn | tee /tmp/impact.out
+          grep -q "past decisions change" /tmp/impact.out
+          ./target/rules.com step examples/loan-approval.edn /tmp/input.edn | tee /tmp/step.out
+          grep -q "rule :prime MATCH" /tmp/step.out
           JANK_GUI_FRAMES=60 timeout 120 xvfb-run -a \
             -s "-screen 0 1280x800x24" ./target/rules-studio.com \
             | tee /tmp/gui.out

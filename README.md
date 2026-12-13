@@ -14,7 +14,7 @@ Full documentation: [docs/index.md](docs/index.md) — getting started, rule aut
 ## Status
 
 Phase 1 of the design spec (repository, engine, decision log,
-decision-table editor) is working:
+decision-table editor) and the phase-2 simulation lab are working:
 
 - **Engine** (`src/rules/engine.jank`): structural validation (known
   operators, declared inputs, unique rule ids), deterministic
@@ -29,8 +29,14 @@ decision-table editor) is working:
   explanation, decision-log view, replay check.
 - **CLI** (`src/cli/core.jank`, `rules.com`): `validate`, `eval`
   (with optional log append), `replay`.
+- **Simulation lab** (`src/rules/simulate.jank`): saved test cases,
+  rule coverage, shadow comparison of two rule versions,
+  counterfactual what-if sweeps, impact analysis over the decision
+  log, step-through debugger — in the CLI (`sim`, `shadow`,
+  `what-if`, `impact`, `step`) and as a studio panel with an ImPlot
+  sweep. See [docs/simulation-lab.md](docs/simulation-lab.md).
 
-Later phases per spec: simulation lab, review/release workflow,
+Later phases per spec: review/release workflow,
 dashboards, AI co-author (design-time only; execution stays
 deterministic), A/B and shadow testing.
 
@@ -88,10 +94,14 @@ This repo forked from jank-cosmo and uses it as the framework.
 Friction found while building on it is fixed upstream as PRs, then
 merged back here (first one merged upstream 2026-12-13):
 
-- [jank-cosmo#1](https://github.com/gavmor/jank-cosmo/pull/1):
-  `gui_main` entry namespace via defines (was hardcoded `app.core`),
-  `build-gui`/`build-app` entry env vars, generic bridge widgets
-  (checkbox, separator, same-line, tables).
+- [jank-cosmo#1](https://github.com/gavmor/jank-cosmo/pull/1)
+  (merged): `gui_main` entry namespace via defines (was hardcoded
+  `app.core`), `build-gui`/`build-app` entry env vars, generic
+  bridge widgets (checkbox, separator, same-line, tables).
+- [jank-cosmo#2](https://github.com/gavmor/jank-cosmo/pull/2):
+  `build-gui` incremental cache now keys `gui_main.o` on
+  `modules.inc`, so adding a namespace cannot serve stale module
+  registration.
 
 App-level notes: jank has no `clojure.edn` yet, so EDN reading is
 `read-string` with `*read-eval*` bound false; a missing log file

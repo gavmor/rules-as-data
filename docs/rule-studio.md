@@ -40,7 +40,11 @@ schema-driven input panel is future work, tracked in
 5. **Explanation** — the `explain` lines for the last evaluation:
    which rules fired, per-condition expected vs. actual, the output.
    See [Engine semantics](engine-semantics.md#explanation).
-6. **Decision log** — entry count and the last five entries (id,
+6. **Simulation lab** — **Run simulation** runs saved cases,
+   coverage, shadow comparison vs. the v4 example, and an income
+   what-if sweep plotted with ImPlot. See
+   [Simulation lab](simulation-lab.md).
+7. **Decision log** — entry count and the last five entries (id,
    output, fired rules). The full log is the `decisions.edn` file;
    see [Audit and replay](audit-and-replay.md).
 

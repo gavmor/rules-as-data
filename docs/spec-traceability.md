@@ -23,7 +23,7 @@ experimentation).
 |---|---|
 | 3.1 Rule Studio (table grid, flow canvas, editor, validation panel, code view) | partial — desktop grid + sample input + evaluate/explain. Grid is read-only; authoring is in the EDN file. No flow canvas, dropdown editor, or inline validation panel yet. |
 | 3.2 AI co-author panel | not yet (phase 3) |
-| 3.3 Test and simulation lab | not yet (phase 2); replay + CLI eval are the current sandbox |
+| 3.3 Test and simulation lab | done (CLI + studio panel) — sandbox cases, shadow, coverage, counterfactual, step-through; see [Simulation lab](simulation-lab.md) |
 | 3.4 Review and release | not yet (phase 2); EDN diffs in git are the current review surface |
 | 3.5 Monitoring dashboard | not yet (phase 2) |
 | 3.6 Audit and explain | partial — explanation trace, decision log, deterministic replay, version-difference reporting. No search UI; `grep` over EDN lines. |

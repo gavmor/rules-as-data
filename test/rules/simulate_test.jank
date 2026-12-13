@@ -1,0 +1,45 @@
+(ns rules.simulate-test
+  (:require [rules.simulate :as sim]
+            [rules.store :as store]))
+
+(def loan (store/load-ruleset "examples/loan-approval.edn"))
+(def loan-v4 (store/load-ruleset "examples/loan-approval-v4.edn"))
+(def cases (store/read-edn (slurp "examples/cases.edn")))
+(def inputs (mapv :input cases))
+
+(defn check [label expected actual]
+  (println (if (= expected actual) "ok  " "FAIL") label
+           (when (not= expected actual)
+             (str "expected " (pr-str expected) " got " (pr-str actual))))
+  (= expected actual))
+
+(defn -main [& args]
+  (let [rows (sim/run-cases loan cases)
+        cov (sim/coverage loan inputs)
+        sh (sim/shadow loan loan-v4 inputs)
+        cf (sim/counterfactual loan {:age 40 :income 0 :employed true
+                                      :debt-ratio 0.2}
+                                :income [10000 25000 40000 90000])
+        entry (:entry (store/decide loan {:age 40 :income 75000
+                                          :employed true :debt-ratio 0.32}))
+        imp (sim/impact loan-v4 [entry])
+        steps (sim/step-through loan (first inputs))
+        results
+        [(check "all cases pass" 8 (count (filter #(= true (:pass? %)) rows)))
+         (check "coverage cases" 8 (:cases cov))
+         (check "prime matched" 1 (:matched (first (:rules cov))))
+         (check "default matched all" 8 (:matched (last (:rules cov))))
+         (check "never matched empty" [] (:never-matched cov))
+         (check "shadow changed" 2 (:changed sh))
+         (check "counterfactual decisions"
+                [:decline :manual-review :approve :approve]
+                (mapv #(get-in % [:output :decision]) cf))
+         (check "impact changed" 1 (:changed imp))
+         (check "impact proposed rate" 4.9
+                (get-in (first (:changed-rows imp)) [:proposed-output :rate]))
+         (check "step output" {:decision :approve :rate 4.9} (:output steps))
+         (check "step has then" true
+                (boolean (some #(= :then (:step %)) (:steps steps))))]]
+    (println (if (every? true? results) "ALL PASS" "FAILURES"))
+    (when-not (every? true? results)
+      (throw (ex-info "test failures" {})))))

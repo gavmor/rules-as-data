@@ -1,0 +1,118 @@
+(ns rules.simulate
+  "Simulation lab (spec phase 2): run a corpus of saved test cases,
+   coverage of which rules fire, shadow comparison of two rule sets,
+   counterfactual sweeps over one input, and impact analysis of a
+   rule change over the decision log. All pure functions over the
+   deterministic engine; nothing here logs decisions."
+  (:require [rules.engine :as engine]))
+
+(defn run-cases
+  "Run saved test cases [{:name .. :input {..} :expect <output>}] against
+   a rule set. :expect is optional; when present, :pass? compares it to
+   the actual output."
+  [ruleset cases]
+  (mapv (fn [{:keys [name input expect] :as test-case}]
+          (let [result (engine/evaluate ruleset input)]
+            {:name name
+             :input input
+             :output (:output result)
+             :fired (:fired result)
+             :error (:error result)
+             :expect expect
+             :pass? (if (contains? test-case :expect)
+                      (= expect (:output result))
+                      nil)
+             :trace (:trace result)}))
+        cases))
+
+(defn coverage
+  "Which rules fire, match, and never match over a corpus of inputs.
+   :fired counts contributing to output (hit-policy selected);
+   :matched counts conditions all satisfied."
+  [ruleset inputs]
+  (let [results (mapv #(engine/evaluate ruleset %) inputs)
+        rule-ids (mapv :id (:rules ruleset))]
+    {:cases (count inputs)
+     :rules (mapv (fn [id]
+                    {:rule id
+                     :matched (count (filter (fn [r]
+                                               (some #(and (= id (:rule %))
+                                                           (:matched? %))
+                                                     (:trace r)))
+                                             results))
+                     :fired (count (filter #(some #{id} (:fired %)) results))})
+                  rule-ids)
+     :never-matched (filterv (fn [id]
+                               (not-any? (fn [r]
+                                           (some #(and (= id (:rule %))
+                                                       (:matched? %))
+                                                 (:trace r)))
+                                         results))
+                             rule-ids)
+     :errors (count (filter :error results))}))
+
+(defn shadow
+  "Shadow comparison: same corpus through two rule sets (e.g. current
+   vs proposed). Returns per-case both outputs and the changed subset."
+  [ruleset-a ruleset-b inputs]
+  (let [rows (mapv (fn [input]
+                     (let [a (engine/evaluate ruleset-a input)
+                           b (engine/evaluate ruleset-b input)]
+                       {:input input
+                        :a {:output (:output a) :fired (:fired a)}
+                        :b {:output (:output b) :fired (:fired b)}
+                        :changed? (not= (:output a) (:output b))}))
+                   inputs)]
+    {:cases (count inputs)
+     :changed (count (filter :changed? rows))
+     :rows rows
+     :changed-rows (filterv :changed? rows)}))
+
+(defn counterfactual
+  "What-if sweep: vary one input field over values, holding the rest of
+   the base input fixed. Each row is a full evaluation."
+  [ruleset base-input field values]
+  (mapv (fn [v]
+          (let [input (assoc base-input field v)
+                result (engine/evaluate ruleset input)]
+            {:value v
+             :input input
+             :output (:output result)
+             :fired (:fired result)
+             :error (:error result)}))
+        values))
+
+(defn impact
+  "Impact analysis: replay decision-log entries against a proposed
+   rule set. Which past decisions would change?"
+  [proposed-ruleset entries]
+  (let [rows (mapv (fn [entry]
+                     (let [result (engine/evaluate proposed-ruleset
+                                                   (:input entry))]
+                       {:id (:id entry)
+                        :logged-output (:output entry)
+                        :proposed-output (:output result)
+                        :changed? (not= (:output entry) (:output result))}))
+                   entries)]
+    {:decisions (count entries)
+     :changed (count (filter :changed? rows))
+     :rows rows
+     :changed-rows (filterv :changed? rows)}))
+
+(defn step-through
+  "Step-through debugger view: the logic path for one input, rule by
+   rule, condition by condition, in evaluation order."
+  [ruleset input]
+  (let [result (engine/evaluate ruleset input)]
+    {:steps (vec (mapcat (fn [{:keys [rule matched? checks then]}]
+                           (concat
+                            [{:step :rule :rule rule :matched? matched?}]
+                            (map (fn [check]
+                                   (assoc check :step :condition :rule rule))
+                                 checks)
+                            (when matched?
+                              [{:step :then :rule rule :then then}])))
+                         (:trace result)))
+     :output (:output result)
+     :fired (:fired result)
+     :error (:error result)}))

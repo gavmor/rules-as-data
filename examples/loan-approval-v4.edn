@@ -1,0 +1,24 @@
+{:id :loan-approval
+ :version 4
+ :owner "risk"
+ :status :draft
+ :effective {:from "2026-04-01" :to nil}
+ :inputs [{:name :age :type :number}
+          {:name :income :type :number}
+          {:name :employed :type :boolean}
+          {:name :debt-ratio :type :number}]
+ :hit-policy :first
+ :rules [{:id :prime
+          :when {:age [:>= 18] :income [:>= 70000] :employed true
+                 :debt-ratio [:< 0.35]}
+          :then {:decision :approve :rate 4.9}}
+         {:id :standard
+          :when {:age [:>= 18] :income [:>= 35000] :employed true
+                 :debt-ratio [:< 0.45]}
+          :then {:decision :approve :rate 7.5}}
+         {:id :review
+          :when {:age [:>= 18] :income [:>= 20000]}
+          :then {:decision :manual-review}}
+         {:id :default
+          :when {}
+          :then {:decision :decline}}]}

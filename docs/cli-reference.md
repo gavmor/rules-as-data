@@ -9,7 +9,15 @@ surface for scripts and batch jobs until a service API exists
 rules validate <ruleset.edn>
 rules eval     <ruleset.edn> <input.edn> [log.edn]
 rules replay   <ruleset.edn> <log.edn>
+rules sim      <ruleset.edn> <cases.edn>
+rules shadow   <a.edn> <b.edn> <cases.edn>
+rules what-if  <ruleset.edn> <input.edn> <field> <v1,v2,...>
+rules impact   <proposed.edn> <log.edn>
+rules step     <ruleset.edn> <input.edn>
 ```
+
+The last five are the simulation lab; see
+[Simulation lab](simulation-lab.md).
 
 With no (or an unknown) command it prints usage. All files are EDN.
 

@@ -1,34 +1,43 @@
 (ns cli.core
   (:require [rules.engine :as engine]
-            [rules.store :as store]))
+            [rules.store :as store]
+            [rules.simulate :as sim]))
 
 (defn- usage []
   (println "usage:")
   (println "  rules validate <ruleset.edn>")
   (println "  rules eval <ruleset.edn> <input.edn> [log.edn]")
-  (println "  rules replay <ruleset.edn> <log.edn>"))
+  (println "  rules replay <ruleset.edn> <log.edn>")
+  (println "  rules sim <ruleset.edn> <cases.edn>            run saved cases + coverage")
+  (println "  rules shadow <a.edn> <b.edn> <cases.edn>       compare two rule sets")
+  (println "  rules what-if <ruleset.edn> <input.edn> <field> <v1,v2,...>")
+  (println "  rules impact <proposed.edn> <log.edn>          past decisions that would change")
+  (println "  rules step <ruleset.edn> <input.edn>           step-through debugger"))
+
+(defn- load-cases [path]
+  (store/read-edn (slurp path)))
 
 (defn -main [& args]
-  (let [[cmd ruleset-path input-path log-path] args]
+  (let [[cmd a b c d] args]
     (case cmd
       "validate"
-      (let [ruleset (store/load-ruleset ruleset-path)
+      (let [ruleset (store/load-ruleset a)
             {:keys [valid? errors]} (engine/validate ruleset)]
         (println (:id ruleset) "v" (:version ruleset)
                  (if valid? "valid" (str "INVALID: " (pr-str errors)))))
 
       "eval"
-      (let [ruleset (store/load-ruleset ruleset-path)
-            input (store/read-edn (slurp input-path))
+      (let [ruleset (store/load-ruleset a)
+            input (store/read-edn (slurp b))
             {:keys [entry result]} (store/decide ruleset input)]
         (doseq [line (engine/explain result)] (println line))
-        (when log-path
-          (store/append-decision log-path entry)
-          (println "logged" (:id entry) "->" log-path)))
+        (when c
+          (store/append-decision c entry)
+          (println "logged" (:id entry) "->" c)))
 
       "replay"
-      (let [ruleset (store/load-ruleset ruleset-path)
-            entries (store/read-log input-path)]
+      (let [ruleset (store/load-ruleset a)
+            entries (store/read-log b)]
         (doseq [entry entries]
           (let [{:keys [reproduces? version-match?]} (store/replay ruleset entry)]
             (println (str (:id entry) " "
@@ -36,5 +45,74 @@
                           (when-not version-match?
                             (str " (logged v" (:version entry)
                                  ", replayed v" (:version ruleset) ")")))))))
+
+      "sim"
+      (let [ruleset (store/load-ruleset a)
+            cases (load-cases b)
+            rows (sim/run-cases ruleset cases)
+            cov (sim/coverage ruleset (mapv :input cases))]
+        (doseq [{:keys [name output fired pass?]} rows]
+          (println (str (case pass? true "PASS " false "FAIL " "     ")
+                        name " -> " (pr-str output) " fired " (pr-str fired))))
+        (println (str "cases: " (count rows)
+                      "  passed: " (count (filter #(= true (:pass? %)) rows))
+                      "  failed: " (count (filter #(= false (:pass? %)) rows))))
+        (println "coverage:")
+        (doseq [{:keys [rule matched fired]} (:rules cov)]
+          (println (str "  " rule " matched " matched "/" (:cases cov)
+                        " fired " fired)))
+        (when (seq (:never-matched cov))
+          (println (str "  never matched: " (pr-str (:never-matched cov))))))
+
+      "shadow"
+      (let [ruleset-a (store/load-ruleset a)
+            ruleset-b (store/load-ruleset b)
+            cases (load-cases c)
+            {:keys [cases changed changed-rows]}
+            (sim/shadow ruleset-a ruleset-b (mapv :input cases))]
+        (println (str (:id ruleset-a) " v" (:version ruleset-a)
+                      " vs v" (:version ruleset-b)
+                      ": " changed "/" cases " cases change"))
+        (doseq [row changed-rows]
+          (println (str "  " (pr-str (:input row))
+                        "\n    a: " (pr-str (get-in row [:a :output]))
+                        "\n    b: " (pr-str (get-in row [:b :output]))))))
+
+      "what-if"
+      (let [ruleset (store/load-ruleset a)
+            input (store/read-edn (slurp b))
+            field (keyword c)
+            values (mapv store/read-edn (re-seq #"[^,]+" d))]
+        (doseq [{:keys [value output fired]}
+                (sim/counterfactual ruleset input field values)]
+          (println (str field " = " (pr-str value)
+                        " -> " (pr-str output) " fired " (pr-str fired)))))
+
+      "impact"
+      (let [proposed (store/load-ruleset a)
+            entries (store/read-log b)
+            {:keys [decisions changed changed-rows]}
+            (sim/impact proposed entries)]
+        (println (str "impact of " (:id proposed) " v" (:version proposed)
+                      ": " changed "/" decisions " past decisions change"))
+        (doseq [row changed-rows]
+          (println (str "  " (:id row)
+                        " logged " (pr-str (:logged-output row))
+                        " -> proposed " (pr-str (:proposed-output row))))))
+
+      "step"
+      (let [ruleset (store/load-ruleset a)
+            input (store/read-edn (slurp b))
+            {:keys [steps output fired]} (sim/step-through ruleset input)]
+        (doseq [step steps]
+          (case (:step step)
+            :rule (println (str "rule " (:rule step)
+                                (if (:matched? step) " MATCH" " no")))
+            :condition (println (str "  " (:input step) " " (:op step) " "
+                                     (pr-str (:expected step))
+                                     " (actual " (pr-str (:actual step)) ") "
+                                     (if (:matched? step) "ok" "x")))
+            :then (println (str "  => " (pr-str (:then step))))))
+        (println (str "output: " (pr-str output) " fired: " (pr-str fired))))
 
       (usage))))

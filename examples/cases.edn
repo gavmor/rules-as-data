@@ -1,0 +1,23 @@
+[{:name "prime borrower"
+  :input {:age 40 :income 90000 :employed true :debt-ratio 0.2}
+  :expect {:decision :approve :rate 4.9}}
+ {:name "standard borrower"
+  :input {:age 30 :income 40000 :employed true :debt-ratio 0.4}
+  :expect {:decision :approve :rate 7.5}}
+ {:name "thin file"
+  :input {:age 25 :income 25000 :employed false :debt-ratio 0.6}
+  :expect {:decision :manual-review}}
+ {:name "underage"
+  :input {:age 16 :income 0 :employed false :debt-ratio 0.9}
+  :expect {:decision :decline}}
+ {:name "high earner, high debt"
+  :input {:age 45 :income 150000 :employed true :debt-ratio 0.5}
+  :expect {:decision :manual-review}}
+ {:name "just under standard income"
+  :input {:age 35 :income 29999 :employed true :debt-ratio 0.1}
+  :expect {:decision :manual-review}} {:name "near-prime (flips to prime in v4)"
+  :input {:age 40 :income 75000 :employed true :debt-ratio 0.32}
+  :expect {:decision :approve :rate 7.5}}
+ {:name "low standard (flips to review in v4)"
+  :input {:age 35 :income 32000 :employed true :debt-ratio 0.1}
+  :expect {:decision :approve :rate 7.5}}]

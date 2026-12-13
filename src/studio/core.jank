@@ -1,9 +1,10 @@
 (ns studio.core
   "Rule Studio: decision-table grid, sample input, evaluate + explain,
-   decision log. Phase 1 of the spec; AI co-author and simulation lab
-   are later phases."
+   decision log, and the phase-2 simulation lab panel (saved cases,
+   coverage, shadow comparison, counterfactual sweep)."
   (:require [rules.engine :as engine]
-            [rules.store :as store])
+            [rules.store :as store]
+            [rules.simulate :as sim])
   (:include "plot_bridge.hpp")
   (:refer-global :rename {ui.begin_window begin-window
                           ui.end_window end-window
@@ -16,20 +17,54 @@
                           ui.begin_table begin-table
                           ui.table_next_row table-next-row
                           ui.table_next_column table-next-column
-                          ui.end_table end-table}))
+                          ui.end_table end-table
+                          ui.series_clear series-clear!
+                          ui.series_push series-push!
+                          ui.begin_plot begin-plot
+                          ui.plot_line plot-line
+                          ui.end_plot end-plot}))
 
 (defonce state
   (atom {:ruleset nil
          :input {:age 40.0 :income 90000.0 :employed true :debt-ratio 0.2}
          :result nil
          :log []
-         :frames 0}))
+         :frames 0 :sim-lines [] :sweep []}))
 
 (defn- ensure-loaded! []
   (when-not (:ruleset @state)
     (swap! state assoc
            :ruleset (store/load-ruleset "examples/loan-approval.edn")
            :log (store/read-log "decisions.edn"))))
+
+(defn- decision-score [output]
+  (case (:decision output) :decline 0.0 :manual-review 1.0 :approve 2.0 -1.0))
+
+(defn- run-simulation! [ruleset]
+  (let [cases (store/read-edn (slurp "examples/cases.edn"))
+        proposed (store/load-ruleset "examples/loan-approval-v4.edn")
+        rows (sim/run-cases ruleset cases)
+        cov (sim/coverage ruleset (mapv :input cases))
+        sh (sim/shadow ruleset proposed (mapv :input cases))
+        sweep (sim/counterfactual ruleset (:input @state) :income
+                                  (map #(* % 5000.0) (range 41)))]
+    (swap! state assoc
+           :sweep sweep
+           :sim-lines
+           (concat
+            [(str "simulation: " (count (filter #(= true (:pass? %)) rows))
+                  "/" (count rows) " saved cases pass")]
+            (map (fn [{:keys [rule matched fired]}]
+                   (str "  coverage " rule " matched " matched
+                        "/" (:cases cov) " fired " fired))
+                 (:rules cov))
+            [(str "shadow v" (:version ruleset) " vs v" (:version proposed)
+                  ": " (:changed sh) "/" (:cases sh) " cases change")]
+            (map (fn [row]
+                   (str "  " (pr-str (:input row)) " "
+                        (pr-str (get-in row [:a :output])) " -> "
+                        (pr-str (get-in row [:b :output]))))
+                 (:changed-rows sh))))))
 
 (defn- condition-label [[input condition]]
   (if (vector? condition)
@@ -39,7 +74,7 @@
 (defn draw-frame! []
   (ensure-loaded!)
   (swap! state update :frames inc)
-  (let [{:keys [ruleset input result log frames]} @state]
+  (let [{:keys [ruleset input result log frames sim-lines sweep]} @state]
     (when (begin-window "Rule Studio")
       (text (str (:id ruleset) "  v" (:version ruleset)
                  "  owner " (:owner ruleset)
@@ -85,6 +120,18 @@
       (when result
         (doseq [line (engine/explain result)]
           (text line)))
+      (separator)
+      (text "simulation lab")
+      (when (button "Run simulation")
+        (run-simulation! ruleset))
+      (doseq [line sim-lines] (text line))
+      (when (seq sweep)
+        (series-clear!)
+        (doseq [{:keys [value output]} sweep]
+          (series-push! (/ value 1000.0) (decision-score output)))
+        (when (begin-plot "what-if: decision vs income (k)")
+          (plot-line "0 decline, 1 review, 2 approve")
+          (end-plot)))
       (separator)
       (text (str "decision log: " (count log) " entries"))
       (doseq [entry (take-last 5 log)]

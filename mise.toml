@@ -38,7 +38,7 @@ run = "./scripts/fetch-gui.sh"
 
 [tasks.test]
 description = "Engine tests on host jank"
-run = "$JANK_BIN --module-path src:test run-main rules.engine-test"
+run = "$JANK_BIN --module-path src:test run-main rules.engine-test && $JANK_BIN --module-path src:test run-main rules.simulate-test"
 
 [tasks.studio]
 description = "Build Rule Studio APE"
