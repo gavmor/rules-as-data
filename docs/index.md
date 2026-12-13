@@ -12,6 +12,7 @@ shipped as two single-file Cosmopolitan APE binaries.
 | [Engine semantics](engine-semantics.md) | Validation, evaluation, trace, explanation, errors, determinism |
 | [Rule Studio](rule-studio.md) | The desktop GUI: table grid, sample input, evaluate, log, replay |
 | [CLI reference](cli-reference.md) | `rules.com validate / eval / replay` |
+| [Case studies](case-studies.md) | Energy-assistance eligibility and loan approval, worked end to end |
 | [Simulation lab](simulation-lab.md) | Saved cases, coverage, shadow comparison, what-if, impact, step-through |
 | [Audit and replay](audit-and-replay.md) | Decision log format, replay guarantees, retention notes |
 | [Architecture](architecture.md) | Components, data flow, the jank-cosmo framework, platform support |
