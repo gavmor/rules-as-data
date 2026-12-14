@@ -39,7 +39,10 @@
 (defn- ensure-loaded! []
   (when-not (:ruleset @state)
     (swap! state assoc
-           :ruleset (store/load-ruleset "examples/energy-assistance.edn")
+           :ruleset (store/load-ruleset
+                     (if (getenv "RULES_STUDIO_RULESET")
+                       (cpp/std.string (getenv "RULES_STUDIO_RULESET"))
+                       "examples/energy-assistance.edn"))
            :log (store/read-log "decisions.edn"))))
 
 (defn- decision-score [output]
@@ -48,8 +51,14 @@
     :full-grant 3.0 :crisis-grant 4.0 -1.0))
 
 (defn- run-simulation! [ruleset]
-  (let [cases (store/read-edn (slurp "examples/households.edn"))
-        proposed (store/load-ruleset "examples/energy-assistance-v2.edn")
+  (let [cases (store/read-edn
+               (slurp (if (getenv "RULES_STUDIO_CASES")
+                        (cpp/std.string (getenv "RULES_STUDIO_CASES"))
+                        "examples/households.edn")))
+        proposed (store/load-ruleset
+                  (if (getenv "RULES_STUDIO_PROPOSED")
+                    (cpp/std.string (getenv "RULES_STUDIO_PROPOSED"))
+                    "examples/energy-assistance-v2.edn"))
         rows (sim/run-cases ruleset cases)
         cov (sim/coverage ruleset (mapv :input cases))
         sh (sim/shadow ruleset proposed (mapv :input cases))
