@@ -7,6 +7,8 @@
             [rules.simulate :as sim]
             [rules.dashboard :as dashboard])
   (:include "plot_bridge.hpp")
+  (:include "cstdlib")
+  (:refer-global :rename {std.getenv getenv})
   (:refer-global :rename {ui.begin_window begin-window
                           ui.end_window end-window
                           ui.text text
@@ -31,7 +33,7 @@
                  :vulnerable true :heating :electric}
          :result nil
          :log []
-         :frames 0 :sim-lines [] :sweep [] :dash-lines []}))
+         :frames 0 :sim-lines [] :sweep [] :dash-lines [] :dash-counts [] :demo-done false}))
 
 (defn- ensure-loaded! []
   (when-not (:ruleset @state)
@@ -77,8 +79,16 @@
 
 (defn draw-frame! []
   (ensure-loaded!)
+  (when (and (not (:demo-done @state)) (getenv "RULES_STUDIO_DEMO"))
+    (swap! state assoc :demo-done true)
+    (run-simulation! (:ruleset @state))
+    (let [summary (dashboard/summarize (:log @state))]
+      (swap! state assoc
+             :dash-lines (dashboard/summary-lines summary)
+             :dash-counts (mapv (fn [[_ v]] (double v))
+                                (sort-by first (:by-decision summary))))))
   (swap! state update :frames inc)
-  (let [{:keys [ruleset input result log frames sim-lines sweep dash-lines]} @state]
+  (let [{:keys [ruleset input result log frames sim-lines sweep dash-lines dash-counts]} @state]
     (when (begin-window "Rule Studio")
       (text (str (:id ruleset) "  v" (:version ruleset)
                  "  owner " (:owner ruleset)
@@ -139,10 +149,19 @@
       (separator)
       (text "monitoring dashboard")
       (when (button "Refresh dashboard")
-        (swap! state assoc :dash-lines
-               (dashboard/summary-lines
-                (dashboard/summarize (:log @state)))))
+        (let [summary (dashboard/summarize (:log @state))]
+          (swap! state assoc
+                 :dash-lines (dashboard/summary-lines summary)
+                 :dash-counts (mapv (fn [[_ v]] (double v))
+                                    (sort-by first (:by-decision summary))))))
       (doseq [line dash-lines] (text line))
+      (when (seq dash-counts)
+        (series-clear!)
+        (doseq [[i v] (map-indexed vector dash-counts)]
+          (series-push! (double i) v))
+        (when (begin-plot "decisions by outcome (count)")
+          (plot-line "count")
+          (end-plot)))
       (separator)
       (text (str "decision log: " (count log) " entries"))
       (doseq [entry (take-last 5 log)]
