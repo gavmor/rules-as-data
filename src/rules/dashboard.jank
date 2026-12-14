@@ -1,0 +1,34 @@
+(ns rules.dashboard
+  "Monitoring dashboard aggregates over the decision log: volume by
+   decision, fired rule, and rule-set version, plus error rate.
+   Pure; the CLI prints it, the studio plots it.")
+
+(defn- count-by [f entries]
+  (reduce (fn [m e] (update m (f e) (fnil inc 0))) {} entries))
+
+(defn summarize [entries]
+  (let [total (count entries)
+        errors (count (filter :error entries))]
+    {:total total
+     :errors errors
+     :error-rate (if (pos? total) (/ (double errors) total) 0.0)
+     :by-decision (count-by #(get-in % [:output :decision]) entries)
+     :by-rule (reduce (fn [m e]
+                        (reduce (fn [m2 r] (update m2 r (fnil inc 0)))
+                                m (:fired e)))
+                      {} entries)
+     :by-version (count-by #(str (:ruleset %) " v" (:version %)) entries)}))
+
+(defn- sorted-lines [label m]
+  (cons label
+        (for [[k v] (sort-by (fn [[_ v]] (- v)) m)]
+          (str "  " k " " v))))
+
+(defn summary-lines [summary]
+  (concat
+   [(str "decisions: " (:total summary)
+         "  errors: " (:errors summary)
+         "  error-rate: " (:error-rate summary))]
+   (sorted-lines "by decision:" (:by-decision summary))
+   (sorted-lines "by fired rule:" (:by-rule summary))
+   (sorted-lines "by version:" (:by-version summary))))

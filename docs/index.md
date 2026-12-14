@@ -14,6 +14,7 @@ shipped as two single-file Cosmopolitan APE binaries.
 | [CLI reference](cli-reference.md) | `rules.com validate / eval / replay` |
 | [Case studies](case-studies.md) | Energy-assistance eligibility and loan approval, worked end to end |
 | [Simulation lab](simulation-lab.md) | Saved cases, coverage, shadow comparison, what-if, impact, step-through |
+| [Review, release, dashboard](review-release-dashboard.md) | Sign-off separation, release/rollback registry, monitoring aggregates |
 | [Audit and replay](audit-and-replay.md) | Decision log format, replay guarantees, retention notes |
 | [Architecture](architecture.md) | Components, data flow, the jank-cosmo framework, platform support |
 | [Development](development.md) | Building from source, tests, CI/CD, framework PR workflow |

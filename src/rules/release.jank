@@ -1,0 +1,102 @@
+(ns rules.release
+  "Review and release workflow: a registry EDN tracking each rule-set
+   version through draft -> in-review -> approved -> released, with
+   sign-off separation (approver must differ from author) and rollback
+   to the previously released version. Pure functions over the registry
+   map; the CLI persists it.")
+
+(defn empty-registry [] {:releases [] :active {}})
+
+(defn- find-release [reg id version]
+  (first (filter #(and (= id (:ruleset %)) (= version (:version %)))
+                 (:releases reg))))
+
+(defn- update-release [reg id version f]
+  (update reg :releases
+          (fn [rs] (mapv #(if (and (= id (:ruleset %))
+                                   (= version (:version %)))
+                            (f %) %)
+                         rs))))
+
+(defn- ok [reg message] {:ok? true :registry reg :message message})
+(defn- err [reg message] {:ok? false :registry reg :message message})
+
+(defn propose
+  "Register a rule-set version as in-review, authored by `author`."
+  [reg ruleset author]
+  (let [id (:id ruleset) version (:version ruleset)]
+    (if (find-release reg id version)
+      (err reg (str id " v" version " already registered"))
+      (ok (update reg :releases conj
+                  {:ruleset id :version version :status :in-review
+                   :author author :approver nil
+                   :history [{:action :propose :actor author}]})
+          (str id " v" version " in-review (author " author ")")))))
+
+(defn approve
+  "Approve an in-review version. Sign-off separation: the approver
+   must not be the author."
+  [reg id version approver]
+  (let [rel (find-release reg id version)]
+    (cond
+      (nil? rel) (err reg (str id " v" version " not registered"))
+      (not= :in-review (:status rel))
+      (err reg (str id " v" version " is " (:status rel) ", not in-review"))
+      (= approver (:author rel))
+      (err reg (str "sign-off separation: author " approver
+                    " cannot approve their own change"))
+      :else
+      (ok (update-release reg id version
+                          #(-> %
+                               (assoc :status :approved :approver approver)
+                               (update :history conj
+                                       {:action :approve :actor approver})))
+          (str id " v" version " approved by " approver)))))
+
+(defn release
+  "Make an approved version the active one. The previously active
+   version is remembered for rollback."
+  [reg id version actor]
+  (let [rel (find-release reg id version)
+        prev (get-in reg [:active id])]
+    (cond
+      (nil? rel) (err reg (str id " v" version " not registered"))
+      (not= :approved (:status rel))
+      (err reg (str id " v" version " is " (:status rel) ", not approved"))
+      :else
+      (ok (-> reg
+              (assoc-in [:active id] version)
+              (assoc-in [:previous id] prev)
+              (update-release id version
+                              #(-> %
+                                   (assoc :status :released)
+                                   (update :history conj
+                                           {:action :release :actor actor}))))
+          (str id " v" version " released by " actor
+               (when prev (str " (was v" prev ")")))))))
+
+(defn rollback
+  "Re-activate the previously released version."
+  [reg id actor]
+  (let [cur (get-in reg [:active id])
+        prev (get-in reg [:previous id])]
+    (if (nil? prev)
+      (err reg (str id " has no previous version to roll back to"))
+      (ok (-> reg
+              (assoc-in [:active id] prev)
+              (assoc-in [:previous id] cur)
+              (update-release id prev
+                              #(update % :history conj
+                                       {:action :rollback :actor actor})))
+          (str id " rolled back v" cur " -> v" prev " by " actor)))))
+
+(defn status-lines [reg]
+  (concat
+   (for [[id version] (:active reg)]
+     (str "active: " id " v" version
+          (when-let [prev (get-in reg [:previous id])]
+            (str " (previous v" prev ")"))))
+   (for [rel (:releases reg)]
+     (str (:ruleset rel) " v" (:version rel) " " (:status rel)
+          " author " (:author rel)
+          (when (:approver rel) (str " approver " (:approver rel)))))))

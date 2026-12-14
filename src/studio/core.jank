@@ -4,7 +4,8 @@
    coverage, shadow comparison, counterfactual sweep)."
   (:require [rules.engine :as engine]
             [rules.store :as store]
-            [rules.simulate :as sim])
+            [rules.simulate :as sim]
+            [rules.dashboard :as dashboard])
   (:include "plot_bridge.hpp")
   (:refer-global :rename {ui.begin_window begin-window
                           ui.end_window end-window
@@ -30,7 +31,7 @@
                  :vulnerable true :heating :electric}
          :result nil
          :log []
-         :frames 0 :sim-lines [] :sweep []}))
+         :frames 0 :sim-lines [] :sweep [] :dash-lines []}))
 
 (defn- ensure-loaded! []
   (when-not (:ruleset @state)
@@ -77,7 +78,7 @@
 (defn draw-frame! []
   (ensure-loaded!)
   (swap! state update :frames inc)
-  (let [{:keys [ruleset input result log frames sim-lines sweep]} @state]
+  (let [{:keys [ruleset input result log frames sim-lines sweep dash-lines]} @state]
     (when (begin-window "Rule Studio")
       (text (str (:id ruleset) "  v" (:version ruleset)
                  "  owner " (:owner ruleset)
@@ -135,6 +136,13 @@
         (when (begin-plot "what-if: decision vs monthly income")
           (plot-line "0 ineligible, 1 review, 2 partial, 3 full, 4 crisis")
           (end-plot)))
+      (separator)
+      (text "monitoring dashboard")
+      (when (button "Refresh dashboard")
+        (swap! state assoc :dash-lines
+               (dashboard/summary-lines
+                (dashboard/summarize (:log @state)))))
+      (doseq [line dash-lines] (text line))
       (separator)
       (text (str "decision log: " (count log) " entries"))
       (doseq [entry (take-last 5 log)]

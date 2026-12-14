@@ -1,0 +1,39 @@
+(ns rules.release-test
+  (:require [rules.release :as release]
+            [rules.dashboard :as dashboard]))
+
+(defn check [label expected actual]
+  (when (not= expected actual)
+    (println "FAIL" label "expected" (pr-str expected) "got" (pr-str actual))
+    (throw (ex-info "test failed" {:label label})))
+  (println "ok" label))
+
+(defn -main [& args]
+  (let [v1 {:id :energy-assistance :version 1}
+        v2 {:id :energy-assistance :version 2}
+        r0 (release/empty-registry)
+        r1 (:registry (release/propose r0 v1 "maya"))
+        self-approve (release/approve r1 :energy-assistance 1 "maya")
+        r2 (:registry (release/approve r1 :energy-assistance 1 "dan"))
+        r3 (:registry (release/release r2 :energy-assistance 1 "dan"))
+        r4 (:registry (release/propose r3 v2 "maya"))
+        early (release/release r4 :energy-assistance 2 "dan")
+        r5 (:registry (release/approve r4 :energy-assistance 2 "dan"))
+        r6 (:registry (release/release r5 :energy-assistance 2 "dan"))
+        r7 (:registry (release/rollback r6 :energy-assistance "dan"))]
+    (check "self-approve rejected" false (:ok? self-approve))
+    (check "release before approve rejected" false (:ok? early))
+    (check "active v1" 1 (get-in r3 [:active :energy-assistance]))
+    (check "active v2" 2 (get-in r6 [:active :energy-assistance]))
+    (check "rollback to v1" 1 (get-in r7 [:active :energy-assistance]))
+    (let [entries [{:output {:decision :full-grant} :fired [:full]
+                    :ruleset :energy-assistance :version 1 :error nil}
+                   {:output {:decision :ineligible} :fired [:default]
+                    :ruleset :energy-assistance :version 1 :error nil}
+                   {:output nil :fired [] :ruleset :energy-assistance
+                    :version 2 :error "boom"}]
+          s (dashboard/summarize entries)]
+      (check "dashboard total" 3 (:total s))
+      (check "dashboard errors" 1 (:errors s))
+      (check "dashboard by-decision" 1 (get-in s [:by-decision :full-grant]))))
+  (println "release/dashboard tests passed"))

@@ -1,7 +1,9 @@
 (ns cli.core
   (:require [rules.engine :as engine]
             [rules.store :as store]
-            [rules.simulate :as sim]))
+            [rules.simulate :as sim]
+            [rules.release :as release]
+            [rules.dashboard :as dashboard]))
 
 (defn- usage []
   (println "usage:")
@@ -12,13 +14,19 @@
   (println "  rules shadow <a.edn> <b.edn> <cases.edn>       compare two rule sets")
   (println "  rules what-if <ruleset.edn> <input.edn> <field> <v1,v2,...>")
   (println "  rules impact <proposed.edn> <log.edn>          past decisions that would change")
-  (println "  rules step <ruleset.edn> <input.edn>           step-through debugger"))
+  (println "  rules step <ruleset.edn> <input.edn>           step-through debugger")
+  (println "  rules propose <registry.edn> <ruleset.edn> <author>")
+  (println "  rules approve <registry.edn> <id> <version> <approver>")
+  (println "  rules release <registry.edn> <id> <version> <actor>")
+  (println "  rules rollback <registry.edn> <id> <actor>")
+  (println "  rules status <registry.edn>")
+  (println "  rules dashboard <log.edn>                      monitoring summary"))
 
 (defn- load-cases [path]
   (store/read-edn (slurp path)))
 
 (defn -main [& args]
-  (let [[cmd a b c d] args]
+  (let [[cmd a b c d e] args]
     (case cmd
       "validate"
       (let [ruleset (store/load-ruleset a)
@@ -114,5 +122,44 @@
                                      (if (:matched? step) "ok" "x")))
             :then (println (str "  => " (pr-str (:then step))))))
         (println (str "output: " (pr-str output) " fired: " (pr-str fired))))
+
+      "propose"
+      (let [reg (try (store/read-edn (slurp a))
+                     (catch cpp/std.exception _ (release/empty-registry)))
+            ruleset (store/load-ruleset b)
+            {:keys [ok? registry message]} (release/propose reg ruleset c)]
+        (println message)
+        (when ok? (spit a (pr-str registry))))
+
+      "approve"
+      (let [reg (store/read-edn (slurp a))
+            {:keys [ok? registry message]}
+            (release/approve reg (keyword b) (store/read-edn c) d)]
+        (println message)
+        (when ok? (spit a (pr-str registry))))
+
+      "release"
+      (let [reg (store/read-edn (slurp a))
+            {:keys [ok? registry message]}
+            (release/release reg (keyword b) (store/read-edn c) d)]
+        (println message)
+        (when ok? (spit a (pr-str registry))))
+
+      "rollback"
+      (let [reg (store/read-edn (slurp a))
+            {:keys [ok? registry message]}
+            (release/rollback reg (keyword b) c)]
+        (println message)
+        (when ok? (spit a (pr-str registry))))
+
+      "status"
+      (let [reg (store/read-edn (slurp a))]
+        (doseq [line (release/status-lines reg)] (println line)))
+
+      "dashboard"
+      (let [entries (store/read-log a)]
+        (doseq [line (dashboard/summary-lines
+                      (dashboard/summarize entries))]
+          (println line)))
 
       (usage))))
