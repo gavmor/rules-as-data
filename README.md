@@ -4,7 +4,7 @@ A rules-as-data decision platform: decision tables as versioned EDN,
 a deterministic evaluation engine, an append-only decision log with
 replay, and a native Rule Studio — shipped as single
 [Cosmopolitan](https://cosmo.zip/) APE binaries built on the
-[jank-cosmo](https://github.com/gavmor/jank-cosmo) framework
+[cljn-cosmo](https://github.com/gavmor/cljn-cosmo) framework
 (jank/ClojureNative AOT + Dear ImGui/ImPlot + sokol).
 
 ![Rule Studio running under Xvfb](docs/rules-studio.png)
@@ -90,15 +90,15 @@ a `main-<sha7>` GitHub release. Red build, no release.
 
 ## Framework relationship
 
-This repo forked from jank-cosmo and uses it as the framework.
+This repo forked from cljn-cosmo and uses it as the framework.
 Friction found while building on it is fixed upstream as PRs, then
 merged back here (first one merged upstream 2026-12-13):
 
-- [jank-cosmo#1](https://github.com/gavmor/jank-cosmo/pull/1)
+- [cljn-cosmo#1](https://github.com/gavmor/cljn-cosmo/pull/1)
   (merged): `gui_main` entry namespace via defines (was hardcoded
   `app.core`), `build-gui`/`build-app` entry env vars, generic
   bridge widgets (checkbox, separator, same-line, tables).
-- [jank-cosmo#2](https://github.com/gavmor/jank-cosmo/pull/2):
+- [cljn-cosmo#2](https://github.com/gavmor/cljn-cosmo/pull/2):
   `build-gui` incremental cache now keys `gui_main.o` on
   `modules.inc`, so adding a namespace cannot serve stale module
   registration.

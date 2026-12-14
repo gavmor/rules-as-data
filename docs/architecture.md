@@ -42,11 +42,11 @@ unchanged.
    the operator.
 6. `store/replay` re-runs step 3 from a stored entry and compares.
 
-## The framework: jank-cosmo
+## The framework: cljn-cosmo
 
 This repository forked from
-[gavmor/jank-cosmo](https://github.com/gavmor/jank-cosmo) and uses it
-as its framework. jank-cosmo AOT-compiles jank (ClojureNative)
+[gavmor/cljn-cosmo](https://github.com/gavmor/cljn-cosmo) and uses it
+as its framework. cljn-cosmo AOT-compiles jank (ClojureNative)
 namespaces to C++, cross-compiles the jank static runtime with
 Cosmopolitan's `cosmoc++`, and links a single fat APE `.com` binary
 (x86_64 + aarch64). The GUI stack is native Dear ImGui + ImPlot over
@@ -57,7 +57,7 @@ destructures with `:refer-global :rename`, so GUI code reads as
 
 Standing rule for this project: **framework friction is fixed in the
 framework, as a PR, then merged back here.** So far:
-[jank-cosmo#1](https://github.com/gavmor/jank-cosmo/pull/1) —
+[cljn-cosmo#1](https://github.com/gavmor/cljn-cosmo/pull/1) —
 parameterized GUI/CLI entry namespaces (were hardcoded) and generic
 bridge widgets (checkbox, separator, same-line, tables).
 

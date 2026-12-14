@@ -16,7 +16,7 @@ shipped as two single-file Cosmopolitan APE binaries.
 | [Simulation lab](simulation-lab.md) | Saved cases, coverage, shadow comparison, what-if, impact, step-through |
 | [Review, release, dashboard](review-release-dashboard.md) | Sign-off separation, release/rollback registry, monitoring aggregates |
 | [Audit and replay](audit-and-replay.md) | Decision log format, replay guarantees, retention notes |
-| [Architecture](architecture.md) | Components, data flow, the jank-cosmo framework, platform support |
+| [Architecture](architecture.md) | Components, data flow, the cljn-cosmo framework, platform support |
 | [Development](development.md) | Building from source, tests, CI/CD, framework PR workflow |
 | [Spec traceability](spec-traceability.md) | Design-spec requirements vs. what is implemented, by phase |
 

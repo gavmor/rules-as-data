@@ -31,7 +31,7 @@ Notes:
 - `emit-cpp.sh` AOT-compiles a namespace and its dependencies to C++
   under `target/gen-*`; `build-app.sh` / `build-gui.sh` link the APE.
   Entry namespaces are env-parameterized (`ENTRY_NS`,
-  `GUI_ENTRY_NS`, …) — see jank-cosmo#1.
+  `GUI_ENTRY_NS`, …) — see cljn-cosmo#1.
 - Everything generated (`target/`, `vendor/`, `.cosmo-sysroot/`,
   `.toolchain/`, `*.com`, `decisions.edn`) is gitignored.
 
@@ -64,7 +64,7 @@ and studio are covered by CI smoke tests (below).
 ## Framework workflow
 
 This repo forked from
-[gavmor/jank-cosmo](https://github.com/gavmor/jank-cosmo)
+[gavmor/cljn-cosmo](https://github.com/gavmor/cljn-cosmo)
 (`framework` remote) and uses it as the framework. When building on
 it hits friction — hardcoded entry points, missing bridge widgets,
 build-script assumptions — the fix goes **upstream as a PR** on a
