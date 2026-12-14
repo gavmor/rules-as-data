@@ -9,6 +9,7 @@
   (:include "plot_bridge.hpp")
   (:include "cstdlib")
   (:refer-global :rename {std.getenv getenv
+                          ui.set_light_style set-light-style!
                           ui.begin_window begin-window
                           ui.end_window end-window
                           ui.text text
@@ -79,6 +80,8 @@
 
 (defn draw-frame! []
   (ensure-loaded!)
+  (when (and (= 0 (:frames @state)) (not (getenv "RULES_STUDIO_DARK")))
+    (set-light-style!))
   (when (and (not (:demo-done @state)) (getenv "RULES_STUDIO_DEMO"))
     (swap! state assoc :demo-done true)
     (run-simulation! (:ruleset @state))
