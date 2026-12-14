@@ -1,0 +1,12 @@
+{:id :defense-procurement :version 1 :owner "acquisition-policy" :status :approved
+ :effective {:from "2026-01-01" :to nil}
+ :inputs [{:name :contract-value :type :number} {:name :cleared :type :boolean}
+          {:name :domestic-content :type :number} {:name :small-business :type :boolean}
+          {:name :sole-source :type :boolean}]
+ :hit-policy :first
+ :rules [{:id :uncleared :when {:cleared false} :then {:decision :ineligible :reason :clearance}}
+         {:id :domestic-floor :when {:domestic-content [:< 0.65]} :then {:decision :ineligible :reason :domestic-content}}
+         {:id :sole-source-review :when {:sole-source true :contract-value [:>= 1000000]} :then {:decision :justification-review}}
+         {:id :small-biz-set-aside :when {:small-business true :contract-value [:<= 500000]} :then {:decision :set-aside-eligible}}
+         {:id :full-competition :when {:contract-value [:>= 10000000]} :then {:decision :full-and-open}}
+         {:id :standard :when {} :then {:decision :eligible}}]}

@@ -1,0 +1,12 @@
+{:id :telecom-plan :version 1 :owner "consumer-products" :status :approved
+ :effective {:from "2026-01-01" :to nil}
+ :inputs [{:name :credit-score :type :number} {:name :lines :type :number}
+          {:name :data-gb :type :number} {:name :student :type :boolean}
+          {:name :rural :type :boolean}]
+ :hit-policy :first
+ :rules [{:id :deposit :when {:credit-score [:< 550]} :then {:decision :prepaid-only}}
+         {:id :family :when {:lines [:>= 4]} :then {:decision :family-unlimited :per-line 35}}
+         {:id :student :when {:student true} :then {:decision :student-plan :per-line 25}}
+         {:id :heavy-data :when {:data-gb [:>= 50]} :then {:decision :unlimited :per-line 65}}
+         {:id :rural-subsidy :when {:rural true} :then {:decision :essential :per-line 30 :subsidy true}}
+         {:id :standard :when {} :then {:decision :standard :per-line 45}}]}

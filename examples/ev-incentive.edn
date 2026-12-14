@@ -1,0 +1,13 @@
+{:id :ev-incentive :version 1 :owner "clean-energy-programs" :status :approved
+ :effective {:from "2026-01-01" :to nil}
+ :inputs [{:name :income :type :number} {:name :vehicle-price :type :number}
+          {:name :battery-kwh :type :number} {:name :used :type :boolean}
+          {:name :charger-install :type :boolean}]
+ :hit-policy :first
+ :rules [{:id :income-cap :when {:income [:> 150000]} :then {:decision :ineligible :reason :income}}
+         {:id :price-cap :when {:vehicle-price [:> 55000]} :then {:decision :ineligible :reason :price}}
+         {:id :used-credit :when {:used true} :then {:decision :credit :amount 4000}}
+         {:id :full-credit :when {:battery-kwh [:>= 40]} :then {:decision :credit :amount 7500}}
+         {:id :partial-credit :when {:battery-kwh [:>= 7]} :then {:decision :credit :amount 3750}}
+         {:id :charger-only :when {:charger-install true} :then {:decision :charger-rebate :amount 500}}
+         {:id :none :when {} :then {:decision :ineligible :reason :battery}}]}

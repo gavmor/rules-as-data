@@ -1,0 +1,6 @@
+[{:name "uncleared vendor" :input {:contract-value 200000 :cleared false :domestic-content 0.9 :small-business true :sole-source false} :expect {:decision :ineligible :reason :clearance}}
+ {:name "import-heavy bid" :input {:contract-value 300000 :cleared true :domestic-content 0.4 :small-business false :sole-source false} :expect {:decision :ineligible :reason :domestic-content}}
+ {:name "big sole-source" :input {:contract-value 5000000 :cleared true :domestic-content 0.8 :small-business false :sole-source true} :expect {:decision :justification-review}}
+ {:name "small business, small contract" :input {:contract-value 250000 :cleared true :domestic-content 0.95 :small-business true :sole-source false} :expect {:decision :set-aside-eligible}}
+ {:name "major program" :input {:contract-value 80000000 :cleared true :domestic-content 0.85 :small-business false :sole-source false} :expect {:decision :full-and-open}}
+ {:name "mid-size services" :input {:contract-value 2000000 :cleared true :domestic-content 0.75 :small-business false :sole-source false} :expect {:decision :eligible}}]

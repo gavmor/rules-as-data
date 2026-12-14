@@ -1,0 +1,6 @@
+[{:name "password only" :input {:mfa false :device-managed true :risk-score 0.1 :resource :email :hour 10} :expect {:decision :deny :reason :mfa-required}}
+ {:name "impossible travel" :input {:mfa true :device-managed true :risk-score 0.92 :resource :email :hour 10} :expect {:decision :step-up-auth}}
+ {:name "personal laptop to prod" :input {:mfa true :device-managed false :risk-score 0.2 :resource :production :hour 14} :expect {:decision :deny :reason :unmanaged-device}}
+ {:name "on-call deploy" :input {:mfa true :device-managed true :risk-score 0.2 :resource :production :hour 15} :expect {:decision :allow-with-approval :ttl-hours 4}}
+ {:name "3am wiki edit" :input {:mfa true :device-managed true :risk-score 0.1 :resource :wiki :hour 3} :expect {:decision :allow :alert true}}
+ {:name "ordinary morning" :input {:mfa true :device-managed true :risk-score 0.1 :resource :email :hour 9} :expect {:decision :allow}}]

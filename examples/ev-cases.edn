@@ -1,0 +1,6 @@
+[{:name "high earner" :input {:income 210000 :vehicle-price 42000 :battery-kwh 75 :used false :charger-install true} :expect {:decision :ineligible :reason :income}}
+ {:name "luxury EV" :input {:income 90000 :vehicle-price 95000 :battery-kwh 100 :used false :charger-install false} :expect {:decision :ineligible :reason :price}}
+ {:name "used hatchback" :input {:income 60000 :vehicle-price 18000 :battery-kwh 40 :used true :charger-install false} :expect {:decision :credit :amount 4000}}
+ {:name "new long-range EV" :input {:income 110000 :vehicle-price 45000 :battery-kwh 82 :used false :charger-install true} :expect {:decision :credit :amount 7500}}
+ {:name "plug-in hybrid" :input {:income 80000 :vehicle-price 38000 :battery-kwh 14 :used false :charger-install false} :expect {:decision :credit :amount 3750}}
+ {:name "mild hybrid, charger only" :input {:income 70000 :vehicle-price 30000 :battery-kwh 2 :used false :charger-install true} :expect {:decision :charger-rebate :amount 500}}]

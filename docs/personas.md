@@ -1,6 +1,6 @@
 # User personas across verticals
 
-Seven fictional personas, each with a shipped, verified example rule set.
+Eleven fictional personas, each with a shipped, verified example rule set.
 The pattern is the same everywhere: policy as data, saved cases as
 regression tests, shadow comparison before a change ships, replay when
 someone appeals. What changes is the vocabulary and who signs off.
@@ -14,6 +14,10 @@ someone appeals. What changes is the vocabulary and who signs off.
 | Tom | Logistics | Shipping operations manager | `examples/carrier-selection.edn` | `examples/carrier-cases.edn` (6/6) |
 | Aiko | Marketplace / retail | Marketplace policy manager | `examples/marketplace-returns.edn` | `examples/returns-cases.edn` (6/6) |
 | Lena | Fintech / compliance | KYC onboarding lead | `examples/kyc-onboarding.edn` | `examples/kyc-cases.edn` (6/6) |
+| Sofia | Energy / clean tech | EV incentive program manager | `examples/ev-incentive.edn` | `examples/ev-cases.edn` (6/6) |
+| Ken | Cybersecurity | Security engineering lead | `examples/access-policy.edn` | `examples/access-cases.edn` (6/6) |
+| Ingrid | Defense / govtech | Acquisition policy officer | `examples/defense-procurement.edn` | `examples/defense-cases.edn` (6/6) |
+| Marco | Telecom | Consumer products manager | `examples/telecom-plan.edn` | `examples/telecom-cases.edn` (6/6) |
 
 ## June — public benefits
 Goal: heating grants to the right households before winter, provably
@@ -63,6 +67,30 @@ Run any of them:
 
     rules sim examples/claims-triage.edn examples/claims-cases.edn
 
+## Sofia — energy / EV incentives
+Goal: credits to qualifying buyers, caps enforced exactly. Obstacle:
+income/price/battery thresholds change every legislative session.
+Killer feature: shadow the new cap against last year's applicants
+before the rule takes effect.
+
+## Ken — cybersecurity access policy
+Goal: zero-trust decisions that are consistent and auditable.
+Obstacle: policy split across IdP settings, wiki pages, and tribal
+knowledge. Killer feature: replay — exactly which rule allowed a
+3am production access, under which policy version.
+
+## Ingrid — defense procurement
+Goal: eligibility (clearance, domestic content, set-asides) decided
+the same way for every vendor. Obstacle: acquisition rules in
+hundreds of pages of regulation. Killer feature: saved cases as
+precedent; shadow a domestic-content threshold change.
+
+## Marco — telecom plans
+Goal: right plan per household without support-call roulette.
+Obstacle: promo eligibility logic re-implemented in every channel.
+Killer feature: what-if on lines/data to find where plan choice
+flips, before marketing publishes it.
+
 ## Why these verticals (2026 growth research, 2026-12-14)
 
 - BRMS market ~$2.5-2.7B in 2025/26, ~9-10% CAGR; BFSI is the
@@ -80,7 +108,6 @@ Run any of them:
 
 Coverage vs. growth: June (govtech/benefits), Daniel+Lena (BFSI),
 Priya (insurance), Rosa (digital health/prior auth), Aiko (retail),
-Tom (logistics) map onto the top BRMS end users. Gaps worth a
-persona next: energy/utilities (battery/EV incentive eligibility),
-cybersecurity (access/zero-trust policy), defense procurement
-eligibility, telecom plan eligibility.
+Tom (logistics) map onto the top BRMS end users; Sofia (energy),
+Ken (cybersecurity), Ingrid (defense), Marco (telecom) cover the
+2026 growth leaders.

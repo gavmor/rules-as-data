@@ -1,0 +1,12 @@
+{:id :access-policy :version 1 :owner "security-engineering" :status :approved
+ :effective {:from "2026-01-01" :to nil}
+ :inputs [{:name :mfa :type :boolean} {:name :device-managed :type :boolean}
+          {:name :risk-score :type :number} {:name :resource :type :keyword}
+          {:name :hour :type :number}]
+ :hit-policy :first
+ :rules [{:id :no-mfa :when {:mfa false} :then {:decision :deny :reason :mfa-required}}
+         {:id :high-risk :when {:risk-score [:>= 0.8]} :then {:decision :step-up-auth}}
+         {:id :prod-unmanaged :when {:resource :production :device-managed false} :then {:decision :deny :reason :unmanaged-device}}
+         {:id :prod-approval :when {:resource :production} :then {:decision :allow-with-approval :ttl-hours 4}}
+         {:id :off-hours :when {:hour [:< 6]} :then {:decision :allow :alert true}}
+         {:id :standard :when {} :then {:decision :allow}}]}

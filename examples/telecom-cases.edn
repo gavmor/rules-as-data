@@ -1,0 +1,6 @@
+[{:name "thin credit file" :input {:credit-score 520 :lines 1 :data-gb 10 :student false :rural false} :expect {:decision :prepaid-only}}
+ {:name "family of five" :input {:credit-score 720 :lines 5 :data-gb 80 :student false :rural false} :expect {:decision :family-unlimited :per-line 35}}
+ {:name "grad student" :input {:credit-score 680 :lines 1 :data-gb 20 :student true :rural false} :expect {:decision :student-plan :per-line 25}}
+ {:name "streamer" :input {:credit-score 750 :lines 1 :data-gb 120 :student false :rural false} :expect {:decision :unlimited :per-line 65}}
+ {:name "rural household" :input {:credit-score 640 :lines 2 :data-gb 15 :student false :rural true} :expect {:decision :essential :per-line 30 :subsidy true}}
+ {:name "ordinary single line" :input {:credit-score 700 :lines 1 :data-gb 12 :student false :rural false} :expect {:decision :standard :per-line 45}}]
