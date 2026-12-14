@@ -8,8 +8,8 @@
             [rules.dashboard :as dashboard])
   (:include "plot_bridge.hpp")
   (:include "cstdlib")
-  (:refer-global :rename {std.getenv getenv})
-  (:refer-global :rename {ui.begin_window begin-window
+  (:refer-global :rename {std.getenv getenv
+                          ui.begin_window begin-window
                           ui.end_window end-window
                           ui.text text
                           ui.slider_double slider
