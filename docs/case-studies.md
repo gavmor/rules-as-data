@@ -11,7 +11,7 @@ approval with audit replay**.
 
 ## Case study 1: Energy assistance eligibility (public benefits)
 
-**Persona.** Maya, policy analyst at a county energy-assistance program.
+**Persona.** June, policy analyst at a county energy-assistance program.
 Every winter the legislature adjusts income caps; every adjustment used
 to mean a spreadsheet, a developer ticket, and caseworkers re-interpreting
 a PDF memo. Applicants who were denied could appeal, and the program had
@@ -48,7 +48,7 @@ coverage:
 ```
 
 **Amendment simulation.** The draft v2 (`energy-assistance-v2.edn`)
-raises every cap. Before anyone votes on it, Maya runs the saved
+raises every cap. Before anyone votes on it, June runs the saved
 households through both versions — shadow comparison:
 
 ```console

@@ -12,11 +12,11 @@
   (let [v1 {:id :energy-assistance :version 1}
         v2 {:id :energy-assistance :version 2}
         r0 (release/empty-registry)
-        r1 (:registry (release/propose r0 v1 "maya"))
-        self-approve (release/approve r1 :energy-assistance 1 "maya")
+        r1 (:registry (release/propose r0 v1 "june"))
+        self-approve (release/approve r1 :energy-assistance 1 "june")
         r2 (:registry (release/approve r1 :energy-assistance 1 "dan"))
         r3 (:registry (release/release r2 :energy-assistance 1 "dan"))
-        r4 (:registry (release/propose r3 v2 "maya"))
+        r4 (:registry (release/propose r3 v2 "june"))
         early (release/release r4 :energy-assistance 2 "dan")
         r5 (:registry (release/approve r4 :energy-assistance 2 "dan"))
         r6 (:registry (release/release r5 :energy-assistance 2 "dan"))

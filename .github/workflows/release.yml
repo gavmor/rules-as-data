@@ -86,8 +86,8 @@ jobs:
           grep -q "passed: 8" /tmp/households.out
           ./target/rules.com shadow examples/energy-assistance.edn examples/energy-assistance-v2.edn examples/households.edn | tee /tmp/eshadow.out
           grep -q "4/8 cases change" /tmp/eshadow.out
-          ./target/rules.com propose /tmp/registry.edn examples/energy-assistance.edn maya | tee /tmp/reg.out
-          ./target/rules.com approve /tmp/registry.edn energy-assistance 1 maya | tee -a /tmp/reg.out
+          ./target/rules.com propose /tmp/registry.edn examples/energy-assistance.edn june | tee /tmp/reg.out
+          ./target/rules.com approve /tmp/registry.edn energy-assistance 1 june | tee -a /tmp/reg.out
           grep -q "sign-off separation" /tmp/reg.out
           ./target/rules.com approve /tmp/registry.edn energy-assistance 1 dan
           ./target/rules.com release /tmp/registry.edn energy-assistance 1 dan

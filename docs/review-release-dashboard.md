@@ -21,22 +21,22 @@ propose ──> in-review ──approve──> approved ──release──> act
   who did it. Every transition appends to the version's `:history`.
 
 ```console
-$ ./rules.com propose registry.edn examples/energy-assistance.edn maya
-:energy-assistance v1 in-review (author maya)
-$ ./rules.com approve registry.edn energy-assistance 1 maya
-sign-off separation: author maya cannot approve their own change
+$ ./rules.com propose registry.edn examples/energy-assistance.edn june
+:energy-assistance v1 in-review (author june)
+$ ./rules.com approve registry.edn energy-assistance 1 june
+sign-off separation: author june cannot approve their own change
 $ ./rules.com approve registry.edn energy-assistance 1 dan
 :energy-assistance v1 approved by dan
 $ ./rules.com release registry.edn energy-assistance 1 dan
 :energy-assistance v1 released by dan
-$ ./rules.com propose registry.edn examples/energy-assistance-v2.edn maya
+$ ./rules.com propose registry.edn examples/energy-assistance-v2.edn june
 $ ./rules.com approve registry.edn energy-assistance 2 dan
 $ ./rules.com release registry.edn energy-assistance 2 dan
 :energy-assistance v2 released by dan (was v1)
 $ ./rules.com status registry.edn
 active: :energy-assistance v2 (previous v1)
-:energy-assistance v1 released author maya approver dan
-:energy-assistance v2 released author maya approver dan
+:energy-assistance v1 released author june approver dan
+:energy-assistance v2 released author june approver dan
 $ ./rules.com rollback registry.edn energy-assistance dan
 :energy-assistance rolled back v2 -> v1 by dan
 ```
