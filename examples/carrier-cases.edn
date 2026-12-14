@@ -1,0 +1,6 @@
+[{:name "lithium batteries" :input {:weight-kg 2 :hazmat true :value 300 :days-allowed 3 :zone :domestic} :expect {:decision :ground-hazmat :carrier :freightline}}
+ {:name "contract, tomorrow" :input {:weight-kg 1 :hazmat false :value 50 :days-allowed 1 :zone :domestic} :expect {:decision :overnight :carrier :apex-air}}
+ {:name "camera gear" :input {:weight-kg 4 :hazmat false :value 4500 :days-allowed 5 :zone :domestic} :expect {:decision :insured-ground :carrier :parcelco}}
+ {:name "pallet of tiles" :input {:weight-kg 400 :hazmat false :value 800 :days-allowed 7 :zone :regional} :expect {:decision :freight :carrier :freightline}}
+ {:name "t-shirt" :input {:weight-kg 1 :hazmat false :value 40 :days-allowed 5 :zone :domestic} :expect {:decision :standard :carrier :parcelco}}
+ {:name "heavy overnight request" :input {:weight-kg 90 :hazmat false :value 200 :days-allowed 1 :zone :domestic} :expect {:decision :freight :carrier :freightline}}]

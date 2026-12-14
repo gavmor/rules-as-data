@@ -1,0 +1,12 @@
+{:id :claims-triage :version 1 :owner "claims-ops" :status :approved
+ :effective {:from "2026-01-01" :to nil}
+ :inputs [{:name :amount :type :number} {:name :injury :type :boolean}
+          {:name :fraud-score :type :number} {:name :tenure-years :type :number}
+          {:name :peril :type :keyword}]
+ :hit-policy :first
+ :rules [{:id :siu :when {:fraud-score [:>= 0.8]} :then {:decision :refer-siu}}
+         {:id :injury :when {:injury true} :then {:decision :adjuster :sla-days 2}}
+         {:id :fast-track :when {:amount [:<= 2500] :tenure-years [:>= 3]}
+          :then {:decision :auto-approve :sla-days 1}}
+         {:id :standard :when {:amount [:<= 25000]} :then {:decision :adjuster :sla-days 5}}
+         {:id :large-loss :when {} :then {:decision :senior-adjuster :sla-days 3}}]}

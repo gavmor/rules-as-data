@@ -1,0 +1,6 @@
+[{:name "urgent MRI, guideline met" :input {:urgent true :guideline-met true :cost 1800 :step-therapy-done true :service :imaging} :expect {:decision :approve :sla-hours 24}}
+ {:name "specialty drug, no step therapy" :input {:urgent false :guideline-met true :cost 9000 :step-therapy-done false :service :pharmacy} :expect {:decision :step-therapy-required}}
+ {:name "routine PT, guideline met" :input {:urgent false :guideline-met true :cost 1200 :step-therapy-done true :service :therapy} :expect {:decision :approve :sla-hours 72}}
+ {:name "expensive surgery" :input {:urgent false :guideline-met false :cost 80000 :step-therapy-done true :service :surgery} :expect {:decision :peer-to-peer}}
+ {:name "unclear imaging" :input {:urgent false :guideline-met false :cost 2000 :step-therapy-done true :service :imaging} :expect {:decision :nurse-review}}
+ {:name "urgent but guideline unclear" :input {:urgent true :guideline-met false :cost 3000 :step-therapy-done true :service :imaging} :expect {:decision :nurse-review}}]

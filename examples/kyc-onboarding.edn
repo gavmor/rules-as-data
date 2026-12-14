@@ -1,0 +1,11 @@
+{:id :kyc-onboarding :version 1 :owner "compliance" :status :approved
+ :effective {:from "2026-01-01" :to nil}
+ :inputs [{:name :sanctions-hit :type :boolean} {:name :id-verified :type :boolean}
+          {:name :risk-score :type :number} {:name :country-risk :type :keyword}
+          {:name :expected-monthly :type :number}]
+ :hit-policy :first
+ :rules [{:id :sanctions :when {:sanctions-hit true} :then {:decision :reject :report true}}
+         {:id :unverified :when {:id-verified false} :then {:decision :request-documents}}
+         {:id :edd :when {:risk-score [:>= 0.7]} :then {:decision :enhanced-due-diligence}}
+         {:id :high-volume :when {:expected-monthly [:>= 50000]} :then {:decision :manual-review}}
+         {:id :approve :when {} :then {:decision :approve}}]}

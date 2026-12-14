@@ -13,6 +13,7 @@ shipped as two single-file Cosmopolitan APE binaries.
 | [Rule Studio](rule-studio.md) | The desktop GUI: table grid, sample input, evaluate, log, replay |
 | [CLI reference](cli-reference.md) | `rules.com validate / eval / replay` |
 | [Case studies](case-studies.md) | Energy-assistance eligibility and loan approval, worked end to end |
+| [Personas](personas.md) | Seven personas across verticals, each with a verified example rule set |
 | [Simulation lab](simulation-lab.md) | Saved cases, coverage, shadow comparison, what-if, impact, step-through |
 | [Review, release, dashboard](review-release-dashboard.md) | Sign-off separation, release/rollback registry, monitoring aggregates |
 | [Audit and replay](audit-and-replay.md) | Decision log format, replay guarantees, retention notes |

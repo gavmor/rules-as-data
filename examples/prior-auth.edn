@@ -1,0 +1,11 @@
+{:id :prior-auth :version 1 :owner "utilization-review" :status :approved
+ :effective {:from "2026-01-01" :to nil}
+ :inputs [{:name :urgent :type :boolean} {:name :guideline-met :type :boolean}
+          {:name :cost :type :number} {:name :step-therapy-done :type :boolean}
+          {:name :service :type :keyword}]
+ :hit-policy :first
+ :rules [{:id :urgent-approve :when {:urgent true :guideline-met true} :then {:decision :approve :sla-hours 24}}
+         {:id :step-therapy :when {:step-therapy-done false :service :pharmacy} :then {:decision :step-therapy-required}}
+         {:id :auto-approve :when {:guideline-met true :cost [:<= 5000]} :then {:decision :approve :sla-hours 72}}
+         {:id :peer-review :when {:cost [:> 50000]} :then {:decision :peer-to-peer}}
+         {:id :nurse-review :when {} :then {:decision :nurse-review}}]}

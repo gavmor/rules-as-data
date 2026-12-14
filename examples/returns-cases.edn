@@ -1,0 +1,6 @@
+[{:name "wrong item shipped" :input {:days-since-delivery 45 :opened true :seller-fault true :price 60 :category :electronics} :expect {:decision :full-refund :label :prepaid}}
+ {:name "opened toothbrush" :input {:days-since-delivery 3 :opened true :seller-fault false :price 8 :category :hygiene} :expect {:decision :no-return}}
+ {:name "cheap cable, changed mind" :input {:days-since-delivery 10 :opened false :seller-fault false :price 9 :category :electronics} :expect {:decision :refund-keep-item}}
+ {:name "shoes, week two" :input {:days-since-delivery 14 :opened false :seller-fault false :price 120 :category :apparel} :expect {:decision :full-refund :label :prepaid}}
+ {:name "jacket, day sixty" :input {:days-since-delivery 60 :opened false :seller-fault false :price 200 :category :apparel} :expect {:decision :store-credit}}
+ {:name "sofa, month five" :input {:days-since-delivery 150 :opened false :seller-fault false :price 900 :category :furniture} :expect {:decision :no-return}}]

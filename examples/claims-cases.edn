@@ -1,0 +1,6 @@
+[{:name "small water claim, loyal customer" :input {:amount 900 :injury false :fraud-score 0.1 :tenure-years 6 :peril :water} :expect {:decision :auto-approve :sla-days 1}}
+ {:name "injury auto claim" :input {:amount 12000 :injury true :fraud-score 0.2 :tenure-years 4 :peril :auto} :expect {:decision :adjuster :sla-days 2}}
+ {:name "suspicious fire claim" :input {:amount 40000 :injury false :fraud-score 0.9 :tenure-years 1 :peril :fire} :expect {:decision :refer-siu}}
+ {:name "mid-size theft" :input {:amount 8000 :injury false :fraud-score 0.3 :tenure-years 2 :peril :theft} :expect {:decision :adjuster :sla-days 5}}
+ {:name "large storm loss" :input {:amount 90000 :injury false :fraud-score 0.2 :tenure-years 10 :peril :storm} :expect {:decision :senior-adjuster :sla-days 3}}
+ {:name "small claim, new customer" :input {:amount 700 :injury false :fraud-score 0.1 :tenure-years 0 :peril :water} :expect {:decision :adjuster :sla-days 5}}]

@@ -1,0 +1,6 @@
+[{:name "sanctions match" :input {:sanctions-hit true :id-verified true :risk-score 0.9 :country-risk :high :expected-monthly 1000} :expect {:decision :reject :report true}}
+ {:name "blurry ID photo" :input {:sanctions-hit false :id-verified false :risk-score 0.2 :country-risk :low :expected-monthly 2000} :expect {:decision :request-documents}}
+ {:name "pep-adjacent, high risk" :input {:sanctions-hit false :id-verified true :risk-score 0.85 :country-risk :medium :expected-monthly 5000} :expect {:decision :enhanced-due-diligence}}
+ {:name "wholesale business" :input {:sanctions-hit false :id-verified true :risk-score 0.3 :country-risk :low :expected-monthly 120000} :expect {:decision :manual-review}}
+ {:name "ordinary saver" :input {:sanctions-hit false :id-verified true :risk-score 0.1 :country-risk :low :expected-monthly 3000} :expect {:decision :approve}}
+ {:name "high volume and high risk" :input {:sanctions-hit false :id-verified true :risk-score 0.8 :country-risk :high :expected-monthly 90000} :expect {:decision :enhanced-due-diligence}}]

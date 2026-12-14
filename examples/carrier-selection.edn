@@ -1,0 +1,11 @@
+{:id :carrier-selection :version 1 :owner "shipping-ops" :status :approved
+ :effective {:from "2026-01-01" :to nil}
+ :inputs [{:name :weight-kg :type :number} {:name :hazmat :type :boolean}
+          {:name :value :type :number} {:name :days-allowed :type :number}
+          {:name :zone :type :keyword}]
+ :hit-policy :first
+ :rules [{:id :hazmat-ground :when {:hazmat true} :then {:decision :ground-hazmat :carrier :freightline}}
+         {:id :overnight :when {:days-allowed [:<= 1] :weight-kg [:<= 30]} :then {:decision :overnight :carrier :apex-air}}
+         {:id :insured :when {:value [:>= 1000]} :then {:decision :insured-ground :carrier :parcelco}}
+         {:id :freight :when {:weight-kg [:> 70]} :then {:decision :freight :carrier :freightline}}
+         {:id :standard :when {} :then {:decision :standard :carrier :parcelco}}]}

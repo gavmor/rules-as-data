@@ -1,0 +1,12 @@
+{:id :marketplace-returns :version 1 :owner "marketplace-policy" :status :approved
+ :effective {:from "2026-01-01" :to nil}
+ :inputs [{:name :days-since-delivery :type :number} {:name :opened :type :boolean}
+          {:name :seller-fault :type :boolean} {:name :price :type :number}
+          {:name :category :type :keyword}]
+ :hit-policy :first
+ :rules [{:id :seller-fault :when {:seller-fault true} :then {:decision :full-refund :label :prepaid}}
+         {:id :hygiene :when {:opened true :category :hygiene} :then {:decision :no-return}}
+         {:id :keep-it :when {:price [:<= 15]} :then {:decision :refund-keep-item}}
+         {:id :standard-window :when {:days-since-delivery [:<= 30]} :then {:decision :full-refund :label :prepaid}}
+         {:id :late-window :when {:days-since-delivery [:<= 90]} :then {:decision :store-credit}}
+         {:id :expired :when {} :then {:decision :no-return}}]}
