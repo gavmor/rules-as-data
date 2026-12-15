@@ -1,0 +1,25 @@
+{:id :grain-logistics
+ :version 1
+ :owner :coop-ops
+ :status :approved
+ :effective "2026-09-01"
+ :hit-policy :first
+ :inputs {:bushels {:type :number}
+          :moisture {:type :number}
+          :distance-mi {:type :number}
+          :perishable {:type :boolean}}
+ :rules [{:id :wet-grain-dryer
+          :when {:moisture [:> 15.5]}
+          :then {:decision :route-to-dryer :sla-hours 12}}
+         {:id :full-hopper-rail
+          :when {:bushels [:>= 3000] :distance-mi [:>= 200]}
+          :then {:decision :rail-hopper :sla-hours 48}}
+         {:id :local-elevator
+          :when {:distance-mi [:<= 40]}
+          :then {:decision :truck-local-elevator :sla-hours 24}}
+         {:id :regional-truck
+          :when {:bushels [:>= 800]}
+          :then {:decision :truck-regional :sla-hours 36}}
+         {:id :default
+          :when {}
+          :then {:decision :hold-for-consolidation :sla-hours 72}}]}

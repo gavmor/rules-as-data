@@ -1,0 +1,6 @@
+[{:name "wet corn" :input {:bushels 1200 :moisture 17.2 :distance-mi 30 :perishable false} :expect {:decision :route-to-dryer :sla-hours 12}}
+ {:name "big far wheat" :input {:bushels 4200 :moisture 13.0 :distance-mi 260 :perishable false} :expect {:decision :rail-hopper :sla-hours 48}}
+ {:name "neighbor farm" :input {:bushels 600 :moisture 14.0 :distance-mi 18 :perishable false} :expect {:decision :truck-local-elevator :sla-hours 24}}
+ {:name "mid regional" :input {:bushels 1500 :moisture 14.5 :distance-mi 120 :perishable false} :expect {:decision :truck-regional :sla-hours 36}}
+ {:name "small remote" :input {:bushels 300 :moisture 13.5 :distance-mi 90 :perishable false} :expect {:decision :hold-for-consolidation :sla-hours 72}}
+ {:name "wet and big" :input {:bushels 5000 :moisture 16.8 :distance-mi 300 :perishable false} :expect {:decision :route-to-dryer :sla-hours 12}}]
