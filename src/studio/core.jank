@@ -15,6 +15,7 @@
                           ui.text text
                           ui.slider_double slider
                           ui.checkbox checkbox
+                          ui.input_text input-text
                           ui.button button
                           ui.separator separator
                           ui.same_line same-line
@@ -87,6 +88,29 @@
     (str input " " (first condition) " " (pr-str (second condition)))
     (str input " = " (pr-str condition))))
 
+(defn- parse-value [s]
+  (cond
+    (= s "true") true
+    (= s "false") false
+    (= ":" (subs s 0 1)) (keyword (subs s 1))
+    :else (try (cpp/std.stod s)
+               (catch cpp/std.exception _ s))))
+
+(defn- add-rule! [id field op value decision]
+  (let [rule {:id (keyword id)
+              :when {(keyword field)
+                     (if (empty? op)
+                       (parse-value value)
+                       [(keyword op) (parse-value value)])}
+              :then {:decision (keyword decision)}}
+        rules (:rules (:ruleset @state))
+        ;; insert before a trailing catch-all default rule
+        idx (if (and (seq rules) (empty? (:when (last rules))))
+              (dec (count rules))
+              (count rules))]
+    (swap! state update-in [:ruleset :rules]
+           (fn [rs] (vec (concat (take idx rs) [rule] (drop idx rs)))))))
+
 (defn draw-frame! []
   (ensure-loaded!)
   (when (and (= 0 (:frames @state)) (not (getenv "RULES_STUDIO_DARK")))
@@ -123,6 +147,20 @@
                   (apply str (interpose ", " (map condition-label (:when rule))))))
           (table-next-column) (text (pr-str (:then rule))))
         (end-table))
+      (separator)
+      ;; GUI rule authoring: type a rule, add it, save the ruleset
+      (text "author a rule")
+      (let [rid (input-text "rule id" "new-rule")
+            field (input-text "field" "monthly-income")
+            op (input-text "operator (<= >= < > = !=, blank = equals)" "<=")
+            value (input-text "value" "2000")
+            decision (input-text "decision" "partial-grant")]
+        (when (button "Add rule")
+          (add-rule! rid field op value decision))
+        (same-line)
+        (when (button "Save ruleset")
+          (spit "ruleset.edn" (pr-str (:ruleset @state)))
+          (swap! state assoc :result {:output {:decision :saved-to-ruleset-edn}})))
       (separator)
       ;; Sample input
       (swap! state update :input assoc
