@@ -60,6 +60,8 @@ std::string input_text(std::string const &label, std::string const &initial)
     std::strncpy(buf.data(), initial.c_str(), buf.size() - 1);
   ImGui::InputText(label.c_str(), buf.data(), buf.size());
   return std::string(buf.data());
+}
+
 void nodes_begin() { ImNodes::BeginNodeEditor(); }
 void nodes_end() { ImNodes::EndNodeEditor(); }
 void node_begin(int id, std::string const &title, double x, double y)
