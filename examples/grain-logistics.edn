@@ -1,13 +1,13 @@
 {:id :grain-logistics
  :version 1
- :owner :coop-ops
+ :owner "coop-ops"
  :status :approved
- :effective "2026-09-01"
+ :effective {:from "2026-09-01" :to nil}
  :hit-policy :first
- :inputs {:bushels {:type :number}
-          :moisture {:type :number}
-          :distance-mi {:type :number}
-          :perishable {:type :boolean}}
+ :inputs [{:name :bushels :type :number}
+          {:name :moisture :type :number}
+          {:name :distance-mi :type :number}
+          {:name :perishable :type :boolean}]
  :rules [{:id :wet-grain-dryer
           :when {:moisture [:> 15.5]}
           :then {:decision :route-to-dryer :sla-hours 12}}
