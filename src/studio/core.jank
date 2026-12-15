@@ -23,6 +23,11 @@
                           ui.node_input node-input
                           ui.node_output node-output
                           ui.node_link node-link
+                          ui.combo_search combo-search
+                          ui.knob knob
+                          ui.toggle toggle
+                          ui.tooltip tooltip
+                          ui.progress progress
                           ui.button button
                           ui.separator separator
                           ui.same_line same-line
@@ -118,6 +123,21 @@
     (swap! state update-in [:ruleset :rules]
            (fn [rs] (vec (concat (take idx rs) [rule] (drop idx rs)))))))
 
+(defn- thresholds-for [ruleset field]
+  (keep (fn [rule]
+          (let [c (get (:when rule) field)]
+            (when (and (vector? c) (number? (second c))) (second c))))
+        (:rules ruleset)))
+
+(defn- keyword-options [ruleset field]
+  (distinct (keep (fn [rule]
+                    (let [c (get (:when rule) field)]
+                      (when (keyword? c) (name c))))
+                  (:rules ruleset))))
+
+(defn- decision-options [ruleset]
+  (distinct (keep #(some-> (get-in % [:then :decision]) name) (:rules ruleset))))
+
 (defn draw-frame! []
   (ensure-loaded!)
   (when (and (= 0 (:frames @state)) (not (getenv "RULES_STUDIO_DARK")))
@@ -158,10 +178,10 @@
       ;; GUI rule authoring: type a rule, add it, save the ruleset
       (text "author a rule")
       (let [rid (input-text "rule id" "new-rule")
-            field (input-text "field" "monthly-income")
-            op (input-text "operator (<= >= < > = !=, blank = equals)" "<=")
+            field (combo-search "field" "monthly-income" (apply str (interpose "," (map (comp name :name) (:inputs ruleset)))))
+            op (combo-search "operator" "<=" "<=,>=,<,>,=,!=,in,between")
             value (input-text "value" "2000")
-            decision (input-text "decision" "partial-grant")]
+            decision (combo-search "decision" "partial-grant" (apply str (interpose "," (decision-options ruleset))))]
         (when (button "Add rule")
           (add-rule! rid field op value decision))
         (same-line)
@@ -181,12 +201,23 @@
         (node-link i (+ 101 (* i 2)) (+ 100 (* (inc i) 2))))
       (nodes-end)
       (separator)
-      ;; Sample input
-      (swap! state update :input assoc
-             :household-size (slider "household-size" (:household-size input) 1.0 8.0)
-             :monthly-income (slider "monthly-income" (:monthly-income input) 0.0 6000.0)
-             :arrears (checkbox "arrears / shutoff notice" (:arrears input))
-             :vulnerable (checkbox "vulnerable (elderly/disabled/young child)" (:vulnerable input)))
+      ;; Sample input, generated from the ruleset schema:
+      ;; numbers get knobs ranged by rule thresholds, booleans toggles,
+      ;; keywords searchable autocomplete from values used in rules.
+      (doseq [{field-name :name field-type :type} (:inputs ruleset)]
+        (let [current (get input field-name)]
+          (swap! state update :input assoc field-name
+                 (case field-type
+                   :number (let [ts (thresholds-for ruleset field-name)
+                                 hi (if (seq ts) (* 1.5 (apply max ts)) 100.0)]
+                             (knob (name field-name) (double (or current 0)) 0.0 hi))
+                   :boolean (toggle (name field-name) (boolean current))
+                   :keyword (keyword (combo-search (name field-name)
+                                                   (name (or current :none))
+                                                   (apply str (interpose "," (keyword-options ruleset field-name)))))
+                   :string (input-text (name field-name) (str current))
+                   current))
+          (tooltip (str field-name " (" field-type ") from ruleset schema"))))
       (when (button "Evaluate")
         (let [{:keys [entry result]} (store/decide ruleset (:input @state))]
           (store/append-decision "decisions.edn" entry)
