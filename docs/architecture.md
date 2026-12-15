@@ -78,8 +78,14 @@ NSWindow/NSOpenGLView driven from C via the Objective-C runtime.
 
 ## Known implementation notes
 
-- **No `clojure.edn` in jank yet.** EDN reading is `read-string` with
-  `*read-eval*` bound false, so rule files cannot execute code.
+- **EDN is inherited from ClojureNative, not reimplemented.** Reading
+  is `read-string` with `*read-eval*` bound false, so rule files
+  cannot execute code. That means the accepted syntax is the Clojure
+  reader's superset of EDN (ratios, regex literals, `::keywords`
+  parse), and its gaps are ours too (`#inst` and user tagged
+  elements are not yet supported upstream). Policy: inherit cljn's
+  capabilities by default rather than building parallel
+  implementations; gaps get fixed upstream or via framework PR.
 - **Missing files throw C++ exceptions.** `read-log` catches both
   jank objects and `cpp/std.exception`, treating a missing log as
   empty.
