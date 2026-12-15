@@ -21,6 +21,7 @@ void set_light_style()
 {
   ImGui::StyleColorsLight();
   ImPlot::StyleColorsLight();
+  ImNodes::StyleColorsLight();
 }
 
 bool begin_window(std::string const &title)
