@@ -14,14 +14,14 @@ experimentation).
 | Schema registry + validator | partial | `:inputs` declares the contract per rule set; `validate` checks operators, declared inputs, types, unique ids. No cross-version schema registry or compatibility warnings yet. |
 | Evaluation engine (field paths, DMN hit policies) | done (flat inputs) | `rules.engine`: `:first`/`:collect`/`:unique`, operator set, full trace. Nested/irregular input paths (`{"var": "a.b"}`-style) not yet — inputs are flat maps. |
 | Decision log (time, facts, rule version, approver, change date) | partial | Append-only EDN log with time, facts, rule-set id+version, output, fired, error. Approver/change-date await the review workflow. |
-| Simulation service (default/shadow/coverage/counterfactual/chain) | not yet | Replay-against-new-version covers the core what-if; modes are phase 2. |
+| Simulation service (default/shadow/coverage/counterfactual/chain) | partial | Saved cases, coverage, shadow, counterfactual, impact replay and step-through in CLI + studio panel (phase 2); chain simulation not yet. See [Simulation lab](simulation-lab.md). |
 | Decision API (sync/batch, version pinned or active) | not yet | CLI is the current integration surface; no service endpoints. |
 
 ## Screens (spec §3)
 
 | Screen | Status |
 |---|---|
-| 3.1 Rule Studio (table grid, flow canvas, editor, validation panel, code view) | partial — desktop grid + sample input + evaluate/explain. Grid is read-only; authoring is in the EDN file. No flow canvas, dropdown editor, or inline validation panel yet. |
+| 3.1 Rule Studio (table grid, flow canvas, editor, validation panel, code view) | partial — desktop grid + sample input + evaluate/explain, an "author a rule" panel (type id/field/operator/value/decision, Add rule inserts before the catch-all, Save ruleset writes EDN), and an imnodes flow canvas (rules as linked nodes in order, draggable). Grid itself is read-only; no dropdown editor, inline validation panel, or code view yet. |
 | 3.2 AI co-author panel | not yet (phase 3) |
 | 3.3 Test and simulation lab | done (CLI + studio panel) — sandbox cases, shadow, coverage, counterfactual, step-through; see [Simulation lab](simulation-lab.md) |
 | 3.4 Review and release | done (phase 2): registry EDN, sign-off separation, release/rollback; see review-release-dashboard.md |
@@ -49,15 +49,18 @@ drafts would be EDN documents passing the same `validate` gate.
 
 ## Personas (spec §1)
 
-- **Business analyst / policy owner** — can read the grid and test
-  outcomes in the studio today; no-code editing is the phase-2/3 gap.
+- **Business analyst / policy owner** — can read the grid, author a
+  rule in the studio, and test outcomes today; richer editing
+  (dropdowns, inline validation, code view) is still a gap.
 - **Risk / compliance reviewer** — decision log + replay + version
-  pinning work today; sign-off workflow is phase 2.
+  pinning, plus propose/approve/release/rollback with sign-off
+  separation (phase 2).
 - **Developer / integrator** — EDN format, CLI, deterministic engine
-  today; API/schema contracts are phase 2.
+  today; API/schema contracts are not yet built.
 - **Operations / support** — explanation trace and replay explain a
   single outcome today.
-- **Executive / product owner** — dashboards are phase 2.
+- **Executive / product owner** — monitoring dashboard in CLI + studio
+  (phase 2).
 
 Target applications from the spec (loan approval, underwriting,
 fraud, claims, eligibility, pricing, …) all fit the decision-table

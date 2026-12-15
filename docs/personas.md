@@ -11,7 +11,7 @@ someone appeals. What changes is the vocabulary and who signs off.
 | Daniel | Consumer lending | Credit-policy owner, small lender | `examples/loan-approval.edn` | `examples/cases.edn` (8/8) |
 | Priya | Insurance | Claims operations lead | `examples/claims-triage.edn` | `examples/claims-cases.edn` (6/6) |
 | Rosa | Healthcare | Utilization-review nurse manager | `examples/prior-auth.edn` | `examples/prior-auth-cases.edn` (6/6) |
-| Tom | Logistics | Shipping operations manager | `examples/carrier-selection.edn` | `examples/carrier-cases.edn` (6/6) |
+| Tom | Logistics | Shipping operations manager | `examples/carrier-selection.edn`, `examples/grain-logistics.edn` | `examples/carrier-cases.edn` (6/6), `examples/grain-cases.edn` (6/6) |
 | Aiko | Marketplace / retail | Marketplace policy manager | `examples/marketplace-returns.edn` | `examples/returns-cases.edn` (6/6) |
 | Lena | Fintech / compliance | KYC onboarding lead | `examples/kyc-onboarding.edn` | `examples/kyc-cases.edn` (6/6) |
 | Sofia | Energy / clean tech | EV incentive program manager | `examples/ev-incentive.edn` | `examples/ev-cases.edn` (6/6) |
@@ -48,7 +48,11 @@ appeals, with the exact rule version that decided.
 Goal: cheapest carrier that still meets hazmat, weight, value, and
 deadline constraints. Obstacle: rate-card logic in a spreadsheet only
 Tom understands. Killer feature: what-if on weight/value to find
-where carrier choice flips.
+where carrier choice flips. Second example, agricultural logistics:
+`examples/grain-logistics.edn` routes harvest loads — wet grain to
+the dryer first, full hoppers far away to rail, local loads to the
+elevator, regional loads by truck, the rest held for consolidation
+(`examples/grain-cases.edn`, 6/6).
 
 ## Aiko — marketplace returns
 Goal: generous returns that don't invite abuse; seller-fault always

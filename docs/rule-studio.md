@@ -16,12 +16,17 @@ directory**:
   absent; a missing log reads as empty).
 
 Run it from the repository root, or from a directory containing that
-layout. There is no file picker yet (phase 1); to work on another
-rule set, replace the example file or use the CLI. The sample-input
-controls are currently shaped for the energy-assistance inputs
-(age / income / debt-ratio sliders, employed checkbox) — a
-schema-driven input panel is future work, tracked in
-[Spec traceability](spec-traceability.md).
+layout. There is no file picker yet; to load another rule set, set
+`RULES_STUDIO_RULESET` (and `RULES_STUDIO_CASES` /
+`RULES_STUDIO_PROPOSED` for the simulation panel), replace the
+example file, or use the CLI. The sample-input controls are
+currently shaped for the energy-assistance inputs (household-size /
+monthly-income sliders, arrears / vulnerable checkboxes) even when
+another rule set is loaded — a schema-driven input panel is future
+work, tracked in [Spec traceability](spec-traceability.md).
+Light mode is the default; `RULES_STUDIO_DARK=1` opts out.
+`RULES_STUDIO_DEMO=1` pre-runs the simulation and dashboard panels
+on the first frame.
 
 ## Layout, top to bottom
 
@@ -29,24 +34,34 @@ schema-driven input panel is future work, tracked in
    a frame counter (the GUI redraws continuously; the counter proves
    liveness).
 2. **Decision-table grid** — one row per rule: rule id, conditions
-   (`:age :>= 18, :income :>= 80000, ...`; `(always)` for the `{}`
-   default), and the `:then` output. Read-only in phase 1: authoring
-   happens in the EDN file, the grid is the review surface.
-3. **Sample input** — sliders/checkbox for the input facts.
-4. **Evaluate** — runs the engine on the sample input, appends the
+   (`:monthly-income :<= 1800, ...`; `(always)` for the `{}`
+   default), and the `:then` output. The grid is the review surface;
+   authoring is the panel below it.
+3. **Author a rule** — type rule id / field / operator / value /
+   decision, **Add rule** inserts it before the catch-all, and
+   **Save ruleset** writes the rule set to `ruleset.edn`.
+4. **Flow canvas** — the rules as linked imnodes nodes in order
+   (e.g. `:crisis → :full → :partial → :vulnerable-review →
+   :default`), draggable; each node is labelled with its decision.
+5. **Sample input** — sliders/checkboxes for the input facts.
+6. **Evaluate** — runs the engine on the sample input, appends the
    decision to `decisions.edn`, and shows the explanation.
    **Replay log** — replays every logged decision against the loaded
    rule set and shows the vector of reproduce-results as the output.
-5. **Explanation** — the `explain` lines for the last evaluation:
+7. **Explanation** — the `explain` lines for the last evaluation:
    which rules fired, per-condition expected vs. actual, the output.
    See [Engine semantics](engine-semantics.md#explanation).
-6. **Simulation lab** — **Run simulation** runs saved cases,
-   coverage, shadow comparison vs. the v4 example, and an income
-   what-if sweep plotted with ImPlot. See
+8. **Simulation lab** — **Run simulation** runs saved cases,
+   coverage, shadow comparison vs. the proposed example, and an
+   income what-if sweep plotted with ImPlot. See
    [Simulation lab](simulation-lab.md).
-7. **Decision log** — entry count and the last five entries (id,
-   output, fired rules). The full log is the `decisions.edn` file;
-   see [Audit and replay](audit-and-replay.md).
+9. **Monitoring dashboard** — **Refresh dashboard** summarises the
+   decision log (totals, errors, counts by decision/rule/version)
+   with an ImPlot count chart. See
+   [Review, release, dashboard](review-release-dashboard.md).
+10. **Decision log** — entry count and the last five entries (id,
+    output, fired rules). The full log is the `decisions.edn` file;
+    see [Audit and replay](audit-and-replay.md).
 
 ## Headless smoke mode
 
