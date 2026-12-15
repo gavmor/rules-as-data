@@ -16,6 +16,13 @@
                           ui.slider_double slider
                           ui.checkbox checkbox
                           ui.input_text input-text
+                          ui.nodes_begin nodes-begin
+                          ui.nodes_end nodes-end
+                          ui.node_begin node-begin
+                          ui.node_end node-end
+                          ui.node_input node-input
+                          ui.node_output node-output
+                          ui.node_link node-link
                           ui.button button
                           ui.separator separator
                           ui.same_line same-line
@@ -161,6 +168,18 @@
         (when (button "Save ruleset")
           (spit "ruleset.edn" (pr-str (:ruleset @state)))
           (swap! state assoc :result {:output {:decision :saved-to-ruleset-edn}})))
+      (separator)
+      ;; Flow canvas (imnodes): rules as linked nodes, in order
+      (text "flow")
+      (nodes-begin)
+      (doseq [[i rule] (map-indexed vector (:rules ruleset))]
+        (node-begin i (str (:id rule)) (* i 220.0) 40.0)
+        (node-input (+ 100 (* i 2)) "in")
+        (node-output (+ 101 (* i 2)) (str (get-in rule [:then :decision])))
+        (node-end))
+      (doseq [i (range (dec (count (:rules ruleset))))]
+        (node-link i (+ 101 (* i 2)) (+ 100 (* (inc i) 2))))
+      (nodes-end)
       (separator)
       ;; Sample input
       (swap! state update :input assoc
