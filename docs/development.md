@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- [mise](https://mise.jdx.dev/) — pins cosmocc 4.0.2 and cmake
+- [mise](https://mise.jdx.dev/) — pins cosmocc 5.1.0 and cmake
   declaratively in `mise.toml`, and provides the task runner.
 - A C++ host toolchain for host jank's PCH (gcc-14 headers on
   Ubuntu 24.04), plus X11/GL libraries and Xvfb to run/smoke the
