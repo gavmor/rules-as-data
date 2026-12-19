@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   build:
-    uses: gavmor/cljn-cosmo/.github/workflows/build-app.yml@kit-prototype
+    uses: gavmor/cljn-cosmo/.github/workflows/build-app.yml@main
     with:
       artifact-name: rules-ape
       test-command: |
