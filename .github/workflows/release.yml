@@ -1,11 +1,10 @@
 name: release
 
-# Every green main gets a release: build both APE binaries, smoke-test
-# them, and publish target/*.com as release assets. A red build or a
-# failed smoke test publishes nothing.
+# Thin caller: the cljn-cosmo kit builds both APEs from app.edn
+# (reusable workflow reads :kit/version); smokes and release stay here.
 on:
   push:
-    branches: [main]
+    branches: [main, kit-prototype]
   workflow_dispatch:
 
 permissions:
@@ -16,60 +15,30 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build-release:
+  build:
+    uses: gavmor/cljn-cosmo/.github/workflows/build-app.yml@kit-prototype
+    with:
+      kit-ref: kit-prototype
+      artifact-name: rules-ape
+      test-command: |
+        "$JANK_BIN" --module-path src:test run-main rules.engine-test
+        "$JANK_BIN" --module-path src:test run-main rules.simulate-test
+        "$JANK_BIN" --module-path src:test run-main rules.release-test
+
+  smoke-linux:
+    needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
-    env:
-      SEQUENTIAL: "1"
-      JOBS: "1"
-      JANK_COSMO_OPT: "-O0"
     steps:
       - uses: actions/checkout@v4
-
-      - name: Install host deps
+      - uses: actions/download-artifact@v4
+        with: { name: rules-ape, path: target }
+      - name: Install GUI smoke deps
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq \
-            libstdc++-14-dev gcc-14 g++-14 \
-            xvfb libx11-6 libxi6 libxcursor1 libgl1 libxml2
-
-      - name: Install mise + pinned toolchain
-        uses: jdx/mise-action@v2
-        with:
-          install: true
-          cache: true
-
-      # Sysroot objects are mtime-cached by build_runtime.py; vendor and
-      # host-jank are pinned, so cache all three together.
-      - name: Cache sysroot, vendor, host jank
-        uses: actions/cache@v4
-        with:
-          path: |
-            .cosmo-sysroot
-            vendor
-            .toolchain/host-jank
-          key: sysroot-v2-${{ hashFiles('mise.toml', 'scripts/fetch-*.sh', 'scripts/build-sysroot.sh', 'scripts/build_runtime.py', 'scripts/patch-vendor.py') }}
-
-      - name: Fetch host jank, vendor, GUI deps
-        run: |
-          mise exec -- ./scripts/fetch-host-jank.sh
-          mise exec -- ./scripts/fetch-vendor.sh
-          mise exec -- ./scripts/fetch-gui.sh
-
-      - name: Build sysroot
-        run: mise exec -- ./scripts/build-sysroot.sh
-
-      - name: Engine tests (host jank)
-        run: mise exec -- mise run test
-
-      - name: Build rules.com (CLI)
-        run: mise exec -- mise run cli
-
-      - name: Build rules-studio.com
-        run: mise exec -- mise run studio
-
+          sudo apt-get install -y -qq xvfb libx11-6 libxi6 libxcursor1 libgl1
       - name: Smoke test
         run: |
+          chmod +x target/rules.com target/rules-studio.com
           ./target/rules.com validate examples/loan-approval.edn
           echo '{:age 40 :income 90000 :employed true :debt-ratio 0.2}' > /tmp/input.edn
           ./target/rules.com eval examples/loan-approval.edn /tmp/input.edn /tmp/decisions.edn | tee /tmp/eval.out
@@ -104,39 +73,23 @@ jobs:
           head -c 6 target/rules.com | grep -q MZqFpD
           head -c 6 target/rules-studio.com | grep -q MZqFpD
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: rules-ape
-          path: |
-            target/rules.com
-            target/rules-studio.com
-
       - name: Release
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="main-${GITHUB_SHA::7}"
           cd target
           sha256sum rules.com rules-studio.com > SHA256SUMS
-          notes="APE binaries from ${GITHUB_SHA} (green main).
-
-          - \`rules.com\`: decision engine CLI (validate/eval/replay)
-          - \`rules-studio.com\`: Rule Studio GUI
-
-          Fat APE (x86_64 + aarch64). Verified in CI on Linux (GUI under
-          Xvfb), macOS and Windows runners: CLI eval + 60 GUI frames each.
-          BSDs dispatch to the X11 backend (untested)."
+          notes="APE binaries from ${GITHUB_SHA} (green main), built by cljn-cosmo kit from app.edn."
           if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" rules.com rules-studio.com \
-              SHA256SUMS --clobber
+            gh release upload "$tag" rules.com rules-studio.com SHA256SUMS --clobber
           else
-            gh release create "$tag" rules.com rules-studio.com \
-              SHA256SUMS --title "$tag" --notes "$notes" --target "$GITHUB_SHA"
+            gh release create "$tag" rules.com rules-studio.com SHA256SUMS --title "$tag" --notes "$notes" --target "$GITHUB_SHA"
           fi
-          echo "released $tag" >> "$GITHUB_STEP_SUMMARY"
 
   smoke-macos:
-    needs: build-release
+    needs: build
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -151,7 +104,7 @@ jobs:
           grep -qE "gui: [0-9]+ frames" /tmp/gui.out
 
   smoke-windows:
-    needs: build-release
+    needs: build
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
