@@ -18,7 +18,6 @@ jobs:
   build:
     uses: gavmor/cljn-cosmo/.github/workflows/build-app.yml@kit-prototype
     with:
-      kit-ref: kit-prototype
       artifact-name: rules-ape
       test-command: |
         "$JANK_BIN" --module-path src:test run-main rules.engine-test
