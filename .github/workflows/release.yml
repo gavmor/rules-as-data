@@ -72,20 +72,6 @@ jobs:
           head -c 6 target/rules.com | grep -q MZqFpD
           head -c 6 target/rules-studio.com | grep -q MZqFpD
 
-      - name: Release
-        if: github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          tag="main-${GITHUB_SHA::7}"
-          cd target
-          sha256sum rules.com rules-studio.com > SHA256SUMS
-          notes="APE binaries from ${GITHUB_SHA} (green main), built by cljn-cosmo kit from app.edn."
-          if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" rules.com rules-studio.com SHA256SUMS --clobber
-          else
-            gh release create "$tag" rules.com rules-studio.com SHA256SUMS --title "$tag" --notes "$notes" --target "$GITHUB_SHA"
-          fi
 
   smoke-macos:
     needs: build
@@ -128,3 +114,26 @@ jobs:
           Get-Content gui.out
           if ($p.ExitCode -ne 0) { throw "exit $($p.ExitCode)" }
           if ((Get-Content gui.out -Raw) -notmatch "gui: [0-9]+ frames") { throw "no frame report" }
+
+  release:
+    needs: [smoke-linux, smoke-macos, smoke-windows]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: rules-ape, path: target }
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="main-${GITHUB_SHA::7}"
+          cd target
+          sha256sum rules.com rules-studio.com > SHA256SUMS
+          notes="APE binaries from ${GITHUB_SHA} (green main), built by cljn-cosmo kit from app.edn."
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" rules.com rules-studio.com SHA256SUMS --clobber
+          else
+            gh release create "$tag" rules.com rules-studio.com SHA256SUMS --title "$tag" --notes "$notes" --target "$GITHUB_SHA"
+          fi
+
