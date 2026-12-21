@@ -33,7 +33,8 @@ unchanged.
 ## Data flow
 
 1. A rule set EDN file is loaded (`store/load-ruleset`).
-2. Input facts arrive from sliders, an input EDN file, or a log entry.
+2. Input facts arrive from the studio's schema-generated controls,
+   an input EDN file, or a log entry.
 3. `engine/evaluate` validates, checks every rule, applies the hit
    policy, and returns output + fired + full trace.
 4. `store/decide` wraps the result in a log entry (id, time, rule-set
@@ -92,6 +93,10 @@ NSWindow/NSOpenGLView driven from C via the Objective-C runtime.
 - **Binaries are ~55–63 MB** at `-O0` with symbols. A size pass
   (`-Os`, stripping) is possible future work; correctness and the
   single-file property come first.
-- **Studio inputs are example-shaped** in phase 1 (see
-  [Rule Studio](rule-studio.md#what-it-loads)); the engine and store
-  are fully general.
+- **Studio inputs are schema-generated**: the sample-input panel is
+  built from the loaded rule set's declared inputs — knobs ranged
+  from rule thresholds for numbers, toggles for booleans,
+  searchable autocomplete (ImSearch) for keywords, text fields for
+  strings — via pinned FOSS ImGui extensions (ImSearch,
+  imgui-knobs, imgui_toggle) in the bridge. See
+  [Rule Studio](rule-studio.md#layout-top-to-bottom).

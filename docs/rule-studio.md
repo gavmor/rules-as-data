@@ -20,10 +20,8 @@ layout. There is no file picker yet; to load another rule set, set
 `RULES_STUDIO_RULESET` (and `RULES_STUDIO_CASES` /
 `RULES_STUDIO_PROPOSED` for the simulation panel), replace the
 example file, or use the CLI. The sample-input controls are
-currently shaped for the energy-assistance inputs (household-size /
-monthly-income sliders, arrears / vulnerable checkboxes) even when
-another rule set is loaded — a schema-driven input panel is future
-work, tracked in [Spec traceability](spec-traceability.md).
+generated from the loaded rule set's schema (see Layout, item 5),
+so they follow whichever rule set is loaded.
 Light mode is the default; `RULES_STUDIO_DARK=1` opts out.
 `RULES_STUDIO_DEMO=1` pre-runs the simulation and dashboard panels
 on the first frame.
@@ -37,13 +35,20 @@ on the first frame.
    (`:monthly-income :<= 1800, ...`; `(always)` for the `{}`
    default), and the `:then` output. The grid is the review surface;
    authoring is the panel below it.
-3. **Author a rule** — type rule id / field / operator / value /
-   decision, **Add rule** inserts it before the catch-all, and
+3. **Author a rule** — rule id and value are text fields; field,
+   operator, and decision are searchable autocomplete combos fed by
+   the loaded rule set's inputs, the operator set, and its existing
+   decisions. **Add rule** inserts it before the catch-all, and
    **Save ruleset** writes the rule set to `ruleset.edn`.
 4. **Flow canvas** — the rules as linked imnodes nodes in order
    (e.g. `:crisis → :full → :partial → :vulnerable-review →
    :default`), draggable; each node is labelled with its decision.
-5. **Sample input** — sliders/checkboxes for the input facts.
+5. **Sample input** — generated from the rule set's declared
+   inputs: numbers get knobs ranged from the rule thresholds
+   (0 to 1.5× the largest threshold for that field), booleans get
+   toggles, keywords get searchable autocomplete populated from the
+   values the rules actually use, and strings get text fields.
+   Each control is tooltipped with its schema type.
 6. **Evaluate** — runs the engine on the sample input, appends the
    decision to `decisions.edn`, and shows the explanation.
    **Replay log** — replays every logged decision against the loaded

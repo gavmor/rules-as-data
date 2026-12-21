@@ -69,10 +69,12 @@ Run from the repository root so the example rule set resolves:
 ./target/rules-studio.com
 ```
 
-The window shows the decision table, sample-input sliders, an
-**Evaluate** button, and the decision log. Drag the sliders, click
-Evaluate, and read the explanation under the buttons; each evaluation
-appends to `decisions.edn` in the working directory. Details in
+The window shows the decision table, sample-input controls
+generated from the rule set's schema (knobs for numbers, toggles
+for booleans), an **Evaluate** button, and the decision log. Set
+the inputs, click Evaluate, and read the explanation under the
+buttons; each evaluation appends to `decisions.edn` in the working
+directory. Details in
 [Rule Studio](rule-studio.md).
 
 ## Next steps

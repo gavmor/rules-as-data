@@ -21,7 +21,7 @@ experimentation).
 
 | Screen | Status |
 |---|---|
-| 3.1 Rule Studio (table grid, flow canvas, editor, validation panel, code view) | partial — desktop grid + sample input + evaluate/explain, an "author a rule" panel (type id/field/operator/value/decision, Add rule inserts before the catch-all, Save ruleset writes EDN), and an imnodes flow canvas (rules as linked nodes in order, draggable). Grid itself is read-only; no dropdown editor, inline validation panel, or code view yet. |
+| 3.1 Rule Studio (table grid, flow canvas, editor, validation panel, code view) | partial — desktop grid + schema-generated sample input (knobs/toggles/keyword autocomplete) + evaluate/explain, an "author a rule" panel (field/operator/decision are searchable autocomplete combos; Add rule inserts before the catch-all, Save ruleset writes EDN), and an imnodes flow canvas (rules as linked nodes in order, draggable). Grid itself is read-only; no inline validation panel or code view yet. |
 | 3.2 AI co-author panel | not yet (phase 3) |
 | 3.3 Test and simulation lab | done (CLI + studio panel) — sandbox cases, shadow, coverage, counterfactual, step-through; see [Simulation lab](simulation-lab.md) |
 | 3.4 Review and release | done (phase 2): registry EDN, sign-off separation, release/rollback; see review-release-dashboard.md |
@@ -50,8 +50,9 @@ drafts would be EDN documents passing the same `validate` gate.
 ## Personas (spec §1)
 
 - **Business analyst / policy owner** — can read the grid, author a
-  rule in the studio, and test outcomes today; richer editing
-  (dropdowns, inline validation, code view) is still a gap.
+  rule in the studio (field/operator/decision autocomplete), and
+  test outcomes today; richer editing (inline validation, code
+  view) is still a gap.
 - **Risk / compliance reviewer** — decision log + replay + version
   pinning, plus propose/approve/release/rollback with sign-off
   separation (phase 2).

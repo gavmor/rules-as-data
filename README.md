@@ -25,8 +25,10 @@ decision-table editor) and the phase-2 simulation lab are working:
   input facts, output, fired rules); replay reproduces a logged
   decision from its stored facts.
 - **Rule Studio** (`src/studio/core.jank`, `rules-studio.com`):
-  decision-table grid, sample-input sliders/checkbox, Evaluate with
-  explanation, decision-log view, replay check.
+  decision-table grid, flow canvas, GUI rule authoring with
+  autocomplete, schema-generated sample inputs (knobs, toggles,
+  keyword autocomplete), Evaluate with explanation, decision-log
+  view, replay check.
 - **CLI** (`src/cli/core.jank`, `rules.com`): `validate`, `eval`
   (with optional log append), `replay`.
 - **Simulation lab** (`src/rules/simulate.jank`): saved test cases,
