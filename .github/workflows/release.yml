@@ -65,7 +65,7 @@ jobs:
           grep -q "past decisions change" /tmp/impact.out
           ./target/rules.com step examples/loan-approval.edn /tmp/input.edn | tee /tmp/step.out
           grep -q "rule :prime MATCH" /tmp/step.out
-          JANK_GUI_FRAMES=60 timeout 120 xvfb-run -a \
+          KIT_SMOKE_COMBO=1 JANK_GUI_FRAMES=60 timeout 120 xvfb-run -a \
             -s "-screen 0 1280x800x24" ./target/rules-studio.com \
             | tee /tmp/gui.out
           grep -qE "gui: [0-9]+ frames" /tmp/gui.out
@@ -85,7 +85,7 @@ jobs:
           chmod +x target/rules.com target/rules-studio.com
           sh -c './target/rules.com validate examples/loan-approval.edn' | tee /tmp/v.out
           grep -q valid /tmp/v.out
-          JANK_GUI_FRAMES=60 perl -e 'alarm 120; exec @ARGV' sh -c ./target/rules-studio.com | tee /tmp/gui.out
+          KIT_SMOKE_COMBO=1 JANK_GUI_FRAMES=60 perl -e 'alarm 120; exec @ARGV' sh -c ./target/rules-studio.com | tee /tmp/gui.out
           grep -qE "gui: [0-9]+ frames" /tmp/gui.out
 
   smoke-windows:
@@ -108,6 +108,7 @@ jobs:
           $out
           if ($out -notmatch "valid") { throw "validate failed" }
           $env:JANK_GUI_FRAMES = "60"
+          $env:KIT_SMOKE_COMBO = "1"
           $env:GALLIUM_DRIVER = "llvmpipe"
           $p = Start-Process -FilePath .\target\rules-studio.com -PassThru -NoNewWindow -RedirectStandardOutput gui.out
           if (-not $p.WaitForExit(120000)) { $p.Kill(); throw "timed out" }
