@@ -169,7 +169,7 @@
       ;; Decision table grid
       ;; Measured columns: rule id fixed from widest id, when/then
       ;; stretch and wrap -- equal thirds clipped B612 text.
-      (when (begin-table-ex "rules" 3 0.0)
+      (when (begin-table-ex "rules" 3 (+ 34.0 (* 27.0 (inc (count (:rules ruleset))))))
         (setup-column "rule"
                       (+ 24.0 (apply max 60.0
                                      (map #(text-width (str (:id %)))
