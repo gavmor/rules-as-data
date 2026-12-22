@@ -18,7 +18,14 @@
                           ui.input_text input-text
                           ui.nodes_begin nodes-begin
                           ui.nodes_end nodes-end
-                          ui.node_begin node-begin
+                          ui.node_begin_static node-begin
+                          ui.node_set_pos node-set-pos
+                          ui.text_width text-width
+                          ui.text_wrapped text-wrapped
+                          ui.set_next_item_width set-item-width
+                          ui.begin_table_ex begin-table-ex
+                          ui.table_setup_column setup-column
+                          ui.table_headers_row headers-row
                           ui.node_end node-end
                           ui.node_input node-input
                           ui.node_output node-output
@@ -47,7 +54,7 @@
                  :vulnerable true :heating :electric}
          :result nil
          :log []
-         :frames 0 :sim-lines [] :sweep [] :dash-lines [] :dash-counts [] :demo-done false}))
+         :frames 0 :sim-lines [] :sweep [] :dash-lines [] :dash-counts [] :demo-done false :flow-fit-key nil}))
 
 (defn- ensure-loaded! []
   (when-not (:ruleset @state)
@@ -160,28 +167,35 @@
                  "  frame " frames))
       (separator)
       ;; Decision table grid
-      (when (begin-table "rules" 3)
-        (table-next-row)
-        (table-next-column) (text "rule")
-        (table-next-column) (text "when")
-        (table-next-column) (text "then")
+      ;; Measured columns: rule id fixed from widest id, when/then
+      ;; stretch and wrap -- equal thirds clipped B612 text.
+      (when (begin-table-ex "rules" 3 0.0)
+        (setup-column "rule"
+                      (+ 24.0 (apply max 60.0
+                                     (map #(text-width (str (:id %)))
+                                          (:rules ruleset)))))
+        (setup-column "when" 0.0)
+        (setup-column "then" 0.0)
+        (headers-row)
         (doseq [rule (:rules ruleset)]
           (table-next-row)
           (table-next-column) (text (str (:id rule)))
           (table-next-column)
-          (text (if (empty? (:when rule))
-                  "(always)"
-                  (apply str (interpose ", " (map condition-label (:when rule))))))
-          (table-next-column) (text (pr-str (:then rule))))
+          (text-wrapped 0.12 0.14 0.18
+                        (if (empty? (:when rule))
+                          "(always)"
+                          (apply str (interpose ", " (map condition-label (:when rule))))))
+          (table-next-column)
+          (text-wrapped 0.12 0.14 0.18 (pr-str (:then rule))))
         (end-table))
       (separator)
       ;; GUI rule authoring: type a rule, add it, save the ruleset
       (text "author a rule")
-      (let [rid (input-text "rule id" "new-rule")
-            field (combo-search "field" "monthly-income" (apply str (interpose "," (map (comp name :name) (:inputs ruleset)))))
-            op (combo-search "operator" "<=" "<=,>=,<,>,=,!=,in,between")
-            value (input-text "value" "2000")
-            decision (combo-search "decision" "partial-grant" (apply str (interpose "," (decision-options ruleset))))]
+      (let [rid (do (set-item-width 200.0) (input-text "rule id" "new-rule"))
+            field (do (set-item-width 220.0) (combo-search "field" "monthly-income" (apply str (interpose "," (map (comp name :name) (:inputs ruleset))))))
+            op (do (set-item-width 140.0) (combo-search "operator" "<=" "<=,>=,<,>,=,!=,in,between"))
+            value (do (set-item-width 140.0) (input-text "value" "2000"))
+            decision (do (set-item-width 220.0) (combo-search "decision" "partial-grant" (apply str (interpose "," (decision-options ruleset)))))]
         (when (button "Add rule")
           (add-rule! rid field op value decision))
         (same-line)
@@ -191,12 +205,28 @@
       (separator)
       ;; Flow canvas (imnodes): rules as linked nodes, in order
       (text "flow")
-      (nodes-begin)
-      (doseq [[i rule] (map-indexed vector (:rules ruleset))]
-        (node-begin i (str (:id rule)) (* i 220.0) 40.0)
-        (node-input (+ 100 (* i 2)) "in")
-        (node-output (+ 101 (* i 2)) (str (get-in rule [:then :decision])))
-        (node-end))
+      ;; Static begin + set-pos only on fit: node_begin reset the
+      ;; position every frame, so nodes could not be dragged.
+      ;; Spacing from measured title/decision widths + gap.
+      (let [widths (mapv (fn [rule]
+                           (+ 44.0 (max (text-width (str (:id rule)))
+                                        (text-width (str (get-in rule [:then :decision]))))))
+                         (:rules ruleset))
+            fit-key [(:id ruleset) (count (:rules ruleset))]
+            fit? (not= fit-key (:flow-fit-key @state))]
+        (nodes-begin)
+        (doseq [[i rule] (map-indexed vector (:rules ruleset))]
+          (when fit?
+            (node-set-pos i
+                          (+ 24.0 (reduce + 0.0
+                                          (map #(+ % 56.0)
+                                               (take i widths))))
+                          40.0))
+          (node-begin i (str (:id rule)))
+          (node-input (+ 100 (* i 2)) "in")
+          (node-output (+ 101 (* i 2)) (str (get-in rule [:then :decision])))
+          (node-end))
+        (when fit? (swap! state assoc :flow-fit-key fit-key)))
       (doseq [i (range (dec (count (:rules ruleset))))]
         (node-link i (+ 101 (* i 2)) (+ 100 (* (inc i) 2))))
       (nodes-end)
@@ -238,7 +268,7 @@
       (text "simulation lab")
       (when (button "Run simulation")
         (run-simulation! ruleset))
-      (doseq [line sim-lines] (text line))
+      (doseq [line sim-lines] (text-wrapped 0.12 0.14 0.18 line))
       (when (seq sweep)
         (series-clear!)
         (doseq [{:keys [value output]} sweep]
@@ -254,7 +284,7 @@
                  :dash-lines (dashboard/summary-lines summary)
                  :dash-counts (mapv (fn [[_ v]] (double v))
                                     (sort-by first (:by-decision summary))))))
-      (doseq [line dash-lines] (text line))
+      (doseq [line dash-lines] (text-wrapped 0.12 0.14 0.18 line))
       (when (seq dash-counts)
         (series-clear!)
         (doseq [[i v] (map-indexed vector dash-counts)]
