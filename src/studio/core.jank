@@ -5,7 +5,8 @@
   (:require [rules.engine :as engine]
             [rules.store :as store]
             [rules.simulate :as sim]
-            [rules.dashboard :as dashboard])
+            [rules.dashboard :as dashboard]
+            [kit.diag :as diag])
   (:include "plot_bridge.hpp")
   (:include "cstdlib")
   (:refer-global :rename {std.getenv getenv
@@ -146,6 +147,10 @@
   (distinct (keep #(some-> (get-in % [:then :decision]) name) (:rules ruleset))))
 
 (defn draw-frame! []
+  (diag/ensure-init! "RULES_DEBUG" state
+                     (fn [s] {:ruleset (boolean (:ruleset s))
+                              :result (boolean (:result s))
+                              :log (count (:log s))}))
   (ensure-loaded!)
   (when (and (= 0 (:frames @state)) (not (getenv "RULES_STUDIO_DARK")))
     (set-light-style!))
