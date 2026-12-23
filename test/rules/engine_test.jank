@@ -1,6 +1,7 @@
 (ns rules.engine-test
   (:require [rules.engine :as engine]
-            [rules.store :as store]))
+            [rules.store :as store]
+            [kit.scenarios :as scenarios]))
 
 (def loan (store/load-ruleset "examples/loan-approval.edn"))
 
@@ -9,6 +10,45 @@
            (when (not= expected actual)
              (str "expected " (pr-str expected) " got " (pr-str actual))))
   (= expected actual))
+
+;; kit.scenarios adoption (kit 0.3.14): evaluate as a step over
+;; env=ruleset, state={:input ... :result ...}. Engine errors map
+;; onto the runner's [:invalid {:code ...}] contract.
+(defn- rules-step [ruleset state cmd]
+  (case (:type cmd)
+    :set-input [:valid (assoc state :input (:input cmd))]
+    :set-policy [:valid (assoc state :policy (:policy cmd))]
+    :evaluate (let [rs (cond-> ruleset
+                         (:policy state)
+                         (assoc :hit-policy (:policy state)))
+                    r (engine/evaluate rs (:input state))]
+                (if (:error r)
+                  [:invalid {:code (get-in r [:error :type])}]
+                  [:valid (assoc state :result r)]))
+    [:invalid {:code :rules/unknown-command}]))
+
+(def scenario-catalog
+  [{:name "scenario: approve strong applicant"
+    :context :rules :init {}
+    :cmds [{:type :set-input
+            :input {:age 40 :income 90000
+                    :employed true :debt-ratio 0.2}}
+           {:type :evaluate}]
+    :expect (fn [s] (= {:decision :approve :rate 4.9}
+                       (get-in s [:result :output])))}
+   {:name "scenario: unique violation invalid, then recovers"
+    :context :rules :init {}
+    :cmds [{:type :set-input
+            :input {:age 40 :income 90000
+                    :employed true :debt-ratio 0.2}}
+           {:type :set-policy :policy :unique}
+           {:cmd {:type :evaluate}
+            :expect-invalid? true
+            :expect-code :hit-policy-violation}
+           {:type :set-policy :policy :first}
+           {:type :evaluate}]
+    :expect (fn [s] (= :approve
+                       (get-in s [:result :output :decision])))}])
 
 (defn -main [& args]
   (let [results
@@ -43,7 +83,11 @@
          (let [{:keys [entry]} (store/decide loan {:age 40 :income 90000
                                                    :employed true :debt-ratio 0.2})]
            (check "replay reproduces" true
-                  (:reproduces? (store/replay loan entry))))]]
+                  (:reproduces? (store/replay loan entry))))]
+        results (into results
+                      (map (fn [[n ok]] (check n true ok))
+                           (scenarios/run-all loan {:rules rules-step}
+                                              scenario-catalog)))]
     (println (if (every? true? results) "ALL PASS" "FAILURES"))
     (when-not (every? true? results)
       (throw (ex-info "test failures" {})))))

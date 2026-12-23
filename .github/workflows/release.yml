@@ -20,7 +20,7 @@ jobs:
     with:
       artifact-name: rules-ape
       test-command: |
-        "$JANK_BIN" --module-path src:test run-main rules.engine-test
+        "$JANK_BIN" --module-path src:test:$KIT_DIR/lib run-main rules.engine-test
         "$JANK_BIN" --module-path src:test run-main rules.simulate-test
         "$JANK_BIN" --module-path src:test run-main rules.release-test
 
