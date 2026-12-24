@@ -6,7 +6,8 @@
             [rules.store :as store]
             [rules.simulate :as sim]
             [rules.dashboard :as dashboard]
-            [kit.diag :as diag])
+            [kit.diag :as diag]
+            [kit.ui-facade :as facade])
   (:include "plot_bridge.hpp")
   (:include "cstdlib")
   (:refer-global :rename {std.getenv getenv
@@ -47,7 +48,8 @@
                           ui.series_push series-push!
                           ui.begin_plot begin-plot
                           ui.plot_line plot-line
-                          ui.end_plot end-plot}))
+                          ui.end_plot end-plot
+                          ui.elapsed_seconds elapsed-seconds}))
 
 (defonce state
   (atom {:ruleset nil
@@ -56,6 +58,27 @@
          :result nil
          :log []
          :frames 0 :sim-lines [] :sweep [] :dash-lines [] :dash-counts [] :demo-done false :flow-fit-key nil}))
+
+;; kit.ui-facade adoption: header/lab actions are descriptors
+;; with declared consequence; renderer is this namespace
+;; (allowlisted), destructive confirm state in shell state.
+(defn- action-btn! [desc on-click]
+  (when (seq (facade/check-surface [desc]))
+    (text "[UI descriptor invalid]"))
+  (let [armed (:confirm-armed @state)
+        now (* 1000.0 (elapsed-seconds))
+        destructive? (= :destructive (:consequence desc))
+        armed? (facade/confirm-armed? armed (:id desc) now)
+        label (if (and destructive? armed?)
+                (str "Confirm: " (:label desc) "##" (name (:id desc)))
+                (facade/imgui-label desc))]
+    (when (button label)
+      (if destructive?
+        (let [[armed' outcome]
+              (facade/confirm-click armed (:id desc) now)]
+          (swap! state assoc :confirm-armed armed')
+          (when (= :confirmed outcome) (on-click)))
+        (on-click)))))
 
 (defn- ensure-loaded! []
   (when-not (:ruleset @state)
@@ -201,12 +224,12 @@
             op (do (set-item-width 140.0) (combo-search "operator" "<=" "<=,>=,<,>,=,!=,in,between"))
             value (do (set-item-width 140.0) (input-text "value" "2000"))
             decision (do (set-item-width 220.0) (combo-search "decision" "partial-grant" (apply str (interpose "," (decision-options ruleset)))))]
-        (when (button "Add rule")
-          (add-rule! rid field op value decision))
+        (action-btn! (facade/state-changing :add-rule "Add rule" nil)
+                   (fn [] (add-rule! rid field op value decision)))
         (same-line)
-        (when (button "Save ruleset")
-          (spit "ruleset.edn" (pr-str (:ruleset @state)))
-          (swap! state assoc :result {:output {:decision :saved-to-ruleset-edn}})))
+        (action-btn! (facade/state-changing :save-ruleset "Save ruleset" nil)
+                   (fn [] (spit "ruleset.edn" (pr-str (:ruleset @state)))
+                     (swap! state assoc :result {:output {:decision :saved-to-ruleset-edn}}))))
       (separator)
       ;; Flow canvas (imnodes): rules as linked nodes, in order
       (text "flow")
@@ -253,26 +276,26 @@
                    :string (input-text (name field-name) (str current))
                    current))
           (tooltip (str field-name " (" field-type ") from ruleset schema"))))
-      (when (button "Evaluate")
+      (action-btn! (facade/state-changing :evaluate "Evaluate" nil) (fn []
         (let [{:keys [entry result]} (store/decide ruleset (:input @state))]
           (store/append-decision "decisions.edn" entry)
           (swap! state assoc :result result
-                 :log (conj (:log @state) entry))))
+                 :log (conj (:log @state) entry)))))
       (same-line)
-      (when (button "Replay log")
+      (action-btn! (facade/benign :replay-log "Replay log" nil) (fn []
         (swap! state assoc :result
                {:output (mapv (fn [entry]
                                 (:reproduces? (store/replay ruleset entry)))
                               (:log @state))
-                :fired [] :trace [] :error nil}))
+                :fired [] :trace [] :error nil})))
       (separator)
       (when result
         (doseq [line (engine/explain result)]
           (text line)))
       (separator)
       (text "simulation lab")
-      (when (button "Run simulation")
-        (run-simulation! ruleset))
+      (action-btn! (facade/benign :run-simulation "Run simulation" nil)
+                   (fn [] (run-simulation! ruleset)))
       (doseq [line sim-lines] (text-wrapped 0.12 0.14 0.18 line))
       (when (seq sweep)
         (series-clear!)
@@ -283,12 +306,12 @@
           (end-plot)))
       (separator)
       (text "monitoring dashboard")
-      (when (button "Refresh dashboard")
+      (action-btn! (facade/benign :refresh-dashboard "Refresh dashboard" nil) (fn []
         (let [summary (dashboard/summarize (:log @state))]
           (swap! state assoc
                  :dash-lines (dashboard/summary-lines summary)
                  :dash-counts (mapv (fn [[_ v]] (double v))
-                                    (sort-by first (:by-decision summary))))))
+                                    (sort-by first (:by-decision summary)))))))
       (doseq [line dash-lines] (text-wrapped 0.12 0.14 0.18 line))
       (when (seq dash-counts)
         (series-clear!)
