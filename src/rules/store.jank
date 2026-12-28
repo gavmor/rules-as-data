@@ -5,19 +5,19 @@
 
    Note: jank has no clojure.edn yet, so reading goes through
    read-string with *read-eval* bound false."
-  (:require [rules.engine :as engine])
+  (:require [kit.edn :as kedn]
+            [rules.engine :as engine])
   (:include "ctime")
   (:refer-global :rename {std.time epoch-seconds}))
 
 (defn read-edn [s]
-  (binding [*read-eval* false]
-    (read-string s)))
+  (kedn/read-str! s))
 
 (defn load-ruleset [path]
-  (read-edn (slurp path)))
+  (kedn/read-file! path))
 
 (defn save-ruleset [path ruleset]
-  (spit path (pr-str ruleset)))
+  (kedn/write-file! path ruleset))
 
 (defonce ^:private counter (atom 0))
 
@@ -36,15 +36,10 @@
      :result result}))
 
 (defn append-decision [log-path entry]
-  (spit log-path (str (pr-str entry) "\n") :append true))
+  (kedn/append-line! log-path entry))
 
 (defn read-log [log-path]
-  (try
-    (->> (slurp log-path)
-         (re-seq #"[^\n]+")
-         (mapv read-edn))
-    (catch cpp/jank.runtime.object_ref _ [])
-    (catch cpp/std.exception _ [])))
+  (kedn/read-lines-or-empty log-path))
 
 (defn replay
   "Re-run a logged decision against a rule set. Returns the fresh

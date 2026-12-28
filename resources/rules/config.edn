@@ -1,0 +1,19 @@
+{:operators #{:= :!= :< :<= :> :>= :in :between}
+ :hit-policies #{:first :collect :unique}
+ :input-types #{:number :boolean :string :keyword}
+ :studio-initial-state
+ {:ruleset nil
+  :input {:household-size 3.0
+          :monthly-income 2100.0
+          :arrears false
+          :vulnerable true
+          :heating :electric}
+  :result nil
+  :log []
+  :frames 0
+  :sim-lines []
+  :sweep []
+  :dash-lines []
+  :dash-counts []
+  :demo-done false
+  :flow-fit-key nil}}

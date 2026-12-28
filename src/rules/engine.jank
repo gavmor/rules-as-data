@@ -12,11 +12,14 @@
 
    A condition is [op value] with op in #{:= :!= :< :<= :> :>= :in
    :between}, or a bare value for equality. Same inputs + same rule
-   version always give the same output and the same trace.")
+   version always give the same output and the same trace."
+  (:require [kit.resource :as kres]))
 
-(def operators #{:= :!= :< :<= :> :>= :in :between})
-(def hit-policies #{:first :collect :unique})
-(def input-types #{:number :boolean :string :keyword})
+(def ^:private rules-config (kres/read-edn! "rules/config.edn"))
+
+(def operators (:operators rules-config))
+(def hit-policies (:hit-policies rules-config))
+(def input-types (:input-types rules-config))
 
 (defn- condition-op [condition]
   (if (vector? condition) (first condition) :=))
