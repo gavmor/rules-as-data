@@ -16,4 +16,9 @@
   :dash-lines []
   :dash-counts []
   :demo-done false
-  :flow-fit-key nil}}
+  :flow-fit-key nil
+  :author {:id "new-rule"
+           :field :monthly-income
+           :op :<=
+           :value "2000"
+           :decision :partial-grant}}}

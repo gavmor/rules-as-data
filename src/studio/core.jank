@@ -1,15 +1,15 @@
 (ns studio.core
-  "Rule Studio: decision-table grid, sample input, evaluate + explain,
-   decision log, and the phase-2 simulation lab panel (saved cases,
-   coverage, shadow comparison, counterfactual sweep)."
-  (:require [rules.engine :as engine]
-            [rules.store :as store]
+  "Rule Studio imperative shell: owns app state, side-effecting `emit!`
+   command dispatch, and minimal ImPlot / ImNodes custom handlers merged
+   over `kit.ui-components/default-handlers`. Pure view trees live in
+   `studio.views`."
+  (:require [rules.store :as store]
             [rules.simulate :as sim]
             [rules.dashboard :as dashboard]
+            [studio.views :as views]
             [kit.diag :as diag]
             [kit.resource :as kres]
-            [kit.ui-components :as uic]
-            [kit.ui-facade :as facade])
+            [kit.ui-components :as uic])
   (:include "plot_bridge.hpp")
   (:include "cstdlib")
   (:refer-global :rename {std.getenv getenv
@@ -17,34 +17,22 @@
                           ui.begin_window begin-window
                           ui.end_window end-window
                           ui.text text
-                          ui.slider_double slider
-                          ui.checkbox checkbox
-                          ui.input_text input-text
+                          ui.text_width text-width
+                          ui.text_wrapped text-wrapped
+                          ui.begin_table_ex begin-table-ex
+                          ui.table_setup_column setup-column
+                          ui.table_headers_row headers-row
+                          ui.table_next_row table-next-row
+                          ui.table_next_column table-next-column
+                          ui.end_table end-table
                           ui.nodes_begin nodes-begin
                           ui.nodes_end nodes-end
                           ui.node_begin_static node-begin
                           ui.node_set_pos node-set-pos
-                          ui.text_width text-width
-                          ui.text_wrapped text-wrapped
-                          ui.set_next_item_width set-item-width
-                          ui.begin_table_ex begin-table-ex
-                          ui.table_setup_column setup-column
-                          ui.table_headers_row headers-row
                           ui.node_end node-end
                           ui.node_input node-input
                           ui.node_output node-output
                           ui.node_link node-link
-                          ui.combo_search combo-search
-                          ui.knob knob
-                          ui.toggle toggle
-                          ui.tooltip tooltip
-                          ui.progress progress
-                          ui.separator separator
-                          ui.same_line same-line
-                          ui.begin_table begin-table
-                          ui.table_next_row table-next-row
-                          ui.table_next_column table-next-column
-                          ui.end_table end-table
                           ui.series_clear series-clear!
                           ui.series_push series-push!
                           ui.begin_plot begin-plot
@@ -56,11 +44,6 @@
 (defonce state
   (atom (:studio-initial-state studio-config)))
 
-(defn- action-btn! [desc on-click]
-  (when (uic/render-action! (assoc desc :cmd (or (:cmd desc) (:id desc)))
-                            {:confirm-atom state})
-    (on-click)))
-
 (defn- ensure-loaded! []
   (when-not (:ruleset @state)
     (swap! state assoc
@@ -69,11 +52,6 @@
                        (cpp/std.string (getenv "RULES_STUDIO_RULESET"))
                        "examples/energy-assistance.edn"))
            :log (store/read-log "decisions.edn"))))
-
-(defn- decision-score [output]
-  (case (:decision output)
-    :ineligible 0.0 :manual-review 1.0 :partial-grant 2.0
-    :full-grant 3.0 :crisis-grant 4.0 -1.0))
 
 (defn- run-simulation! [ruleset]
   (let [cases (store/read-edn
@@ -92,38 +70,42 @@
     (swap! state assoc
            :sweep sweep
            :sim-lines
-           (concat
-            [(str "simulation: " (count (filter #(= true (:pass? %)) rows))
-                  "/" (count rows) " saved cases pass")]
-            (map (fn [{:keys [rule matched fired]}]
-                   (str "  coverage " rule " matched " matched
-                        "/" (:cases cov) " fired " fired))
-                 (:rules cov))
-            [(str "shadow v" (:version ruleset) " vs v" (:version proposed)
-                  ": " (:changed sh) "/" (:cases sh) " cases change")]
-            (map (fn [row]
-                   (str "  " (pr-str (:input row)) " "
-                        (pr-str (get-in row [:a :output])) " -> "
-                        (pr-str (get-in row [:b :output]))))
-                 (:changed-rows sh))))))
+           (vec
+            (concat
+             [(str "simulation: " (count (filter #(= true (:pass? %)) rows))
+                   "/" (count rows) " saved cases pass")]
+             (map (fn [{:keys [rule matched fired]}]
+                    (str "  coverage " rule " matched " matched
+                         "/" (:cases cov) " fired " fired))
+                  (:rules cov))
+             [(str "shadow v" (:version ruleset) " vs v" (:version proposed)
+                   ": " (:changed sh) "/" (:cases sh) " cases change")]
+             (map (fn [row]
+                    (str "  " (pr-str (:input row)) " "
+                         (pr-str (get-in row [:a :output])) " -> "
+                         (pr-str (get-in row [:b :output]))))
+                  (:changed-rows sh)))))))
 
-(defn- condition-label [[input condition]]
-  (if (vector? condition)
-    (str input " " (first condition) " " (pr-str (second condition)))
-    (str input " = " (pr-str condition))))
+(defn- refresh-dashboard! []
+  (let [summary (dashboard/summarize (:log @state))]
+    (swap! state assoc
+           :dash-lines (vec (dashboard/summary-lines summary))
+           :dash-counts (mapv (fn [[_ v]] (double v))
+                              (sort-by first (:by-decision summary))))))
 
 (defn- parse-value [s]
   (cond
     (= s "true") true
     (= s "false") false
-    (= ":" (subs s 0 1)) (keyword (subs s 1))
+    (and (string? s) (pos? (count s)) (= ":" (subs s 0 1))) (keyword (subs s 1))
     :else (try (cpp/std.stod s)
                (catch cpp/std.exception _ s))))
 
 (defn- add-rule! [id field op value decision]
-  (let [rule {:id (keyword id)
+  (let [rule-id (keyword (if (and (string? id) (pos? (count id))) id "new-rule"))
+        rule {:id rule-id
               :when {(keyword field)
-                     (if (empty? op)
+                     (if (or (nil? op) (= "" op))
                        (parse-value value)
                        [(keyword op) (parse-value value)])}
               :then {:decision (keyword decision)}}
@@ -135,20 +117,146 @@
     (swap! state update-in [:ruleset :rules]
            (fn [rs] (vec (concat (take idx rs) [rule] (drop idx rs)))))))
 
-(defn- thresholds-for [ruleset field]
-  (keep (fn [rule]
-          (let [c (get (:when rule) field)]
-            (when (and (vector? c) (number? (second c))) (second c))))
-        (:rules ruleset)))
+;; ---------- Single command dispatcher ----------
 
-(defn- keyword-options [ruleset field]
-  (distinct (keep (fn [rule]
-                    (let [c (get (:when rule) field)]
-                      (when (keyword? c) (name c))))
-                  (:rules ruleset))))
+(def ^:private command-handlers
+  {:ui/set
+   (fn [{:keys [key value]}]
+     (swap! state assoc key value))
 
-(defn- decision-options [ruleset]
-  (distinct (keep #(some-> (get-in % [:then :decision]) name) (:rules ruleset))))
+   :input/set
+   (fn [{:keys [field value]}]
+     (swap! state assoc-in [:input field] value))
+
+   :author/set
+   (fn [{:keys [field value]}]
+     (swap! state assoc-in [:author field] value))
+
+   :rule/add
+   (fn [_]
+     (let [{:keys [ruleset author]} @state
+           {:keys [id field op value decision]} (views/resolve-author ruleset author)]
+       (add-rule! id field op value decision)))
+
+   :ruleset/save
+   (fn [_]
+     (spit "ruleset.edn" (pr-str (:ruleset @state)))
+     (swap! state assoc :result {:output {:decision :saved-to-ruleset-edn}}))
+
+   :studio/evaluate
+   (fn [_]
+     (let [{:keys [ruleset input]} @state
+           {:keys [entry result]} (store/decide ruleset input)]
+       (store/append-decision "decisions.edn" entry)
+       (swap! state assoc :result result
+              :log (conj (:log @state) entry))))
+
+   :studio/replay-log
+   (fn [_]
+     (let [{:keys [ruleset log]} @state]
+       (swap! state assoc :result
+              {:output (mapv (fn [entry]
+                               (:reproduces? (store/replay ruleset entry)))
+                             log)
+               :fired [] :trace [] :error nil})))
+
+   :studio/run-simulation
+   (fn [_]
+     (run-simulation! (:ruleset @state)))
+
+   :studio/refresh-dashboard
+   (fn [_]
+     (refresh-dashboard!))})
+
+(defn emit!
+  "Single command dispatcher for all Rule Studio UI interactions."
+  [cmd]
+  (when (map? cmd)
+    (when-let [handler (get command-handlers (:cmd cmd))]
+      (handler cmd))))
+
+;; ---------- Minimal ImPlot / ImNodes / measured-table display handlers ----------
+
+(def ^:private app-handlers
+  {:text-wrapped
+   (fn [attrs children _ctx]
+     (let [[r g b] (or (:color attrs) [0.12 0.14 0.18])
+           s       (or (:text attrs) (apply str children) "")]
+       (text-wrapped (double r) (double g) (double b) s)))
+
+   :rules-table
+   ;; Measured columns: rule id fixed from widest id, when/then
+   ;; stretch and wrap -- equal thirds clipped B612 text.
+   (fn [{:keys [id rows]} _children _ctx]
+     (when (begin-table-ex (or id "rules") 3 (+ 34.0 (* 27.0 (inc (count rows)))))
+       (try
+         (setup-column "rule"
+                       (+ 24.0 (apply max 60.0
+                                      (map #(text-width (:id %)) rows))))
+         (setup-column "when" 0.0)
+         (setup-column "then" 0.0)
+         (headers-row)
+         (loop [rem rows]
+           (when (seq rem)
+             (let [row (first rem)]
+               (table-next-row)
+               (table-next-column) (text (:id row))
+               (table-next-column) (text-wrapped 0.12 0.14 0.18 (:when row))
+               (table-next-column) (text-wrapped 0.12 0.14 0.18 (:then row)))
+             (recur (rest rem))))
+         (finally
+           (end-table)))))
+
+   :flow-canvas
+   ;; Static begin + set-pos only on fit: node_begin reset the
+   ;; position every frame, so nodes could not be dragged.
+   ;; Spacing from measured title/decision widths + gap.
+   (fn [{:keys [fit-key nodes]} _children ctx]
+     (let [widths (mapv (fn [{:keys [label decision]}]
+                          (+ 44.0 (max (text-width label)
+                                       (text-width decision))))
+                        nodes)
+           fit?   (not= fit-key (:flow-fit-key ctx))
+           n      (count nodes)]
+       (nodes-begin)
+       (try
+         (loop [i 0 x 24.0]
+           (when (< i n)
+             (let [{:keys [id label decision]} (nth nodes i)]
+               (when fit?
+                 (node-set-pos id x 40.0))
+               (node-begin id label)
+               (try
+                 (node-input (+ 100 (* id 2)) "in")
+                 (node-output (+ 101 (* id 2)) decision)
+                 (finally (node-end)))
+               (recur (inc i) (+ x (nth widths i) 56.0)))))
+         (when fit?
+           (when-let [emit-fn (:emit! ctx)]
+             (emit-fn {:cmd :ui/set :key :flow-fit-key :value fit-key})))
+         (loop [i 0]
+           (when (< i (dec n))
+             (node-link i (+ 101 (* i 2)) (+ 100 (* (inc i) 2)))
+             (recur (inc i))))
+         (finally
+           (nodes-end)))))
+
+   :line-plot
+   (fn [{:keys [title series-label points]} _children _ctx]
+     (when (seq points)
+       (series-clear!)
+       (loop [rem points]
+         (when (seq rem)
+           (let [[x y] (first rem)]
+             (series-push! (double x) (double y)))
+           (recur (rest rem))))
+       (when (begin-plot title)
+         (try
+           (plot-line series-label)
+           (finally (end-plot))))))})
+
+(def ^:private studio-handlers
+  (merge uic/default-handlers app-handlers))
 
 (defn draw-frame! []
   (diag/ensure-init! "RULES_DEBUG" state
@@ -161,152 +269,18 @@
   (when (and (not (:demo-done @state)) (getenv "RULES_STUDIO_DEMO"))
     (swap! state assoc :demo-done true)
     (run-simulation! (:ruleset @state))
-    (let [summary (dashboard/summarize (:log @state))]
-      (swap! state assoc
-             :dash-lines (dashboard/summary-lines summary)
-             :dash-counts (mapv (fn [[_ v]] (double v))
-                                (sort-by first (:by-decision summary))))))
+    (refresh-dashboard!))
   (swap! state update :frames inc)
-  (let [{:keys [ruleset input result log frames sim-lines sweep dash-lines dash-counts]} @state]
-    (when (begin-window "Rule Studio")
-      (text (str (:id ruleset) "  v" (:version ruleset)
-                 "  owner " (:owner ruleset)
-                 "  status " (:status ruleset)
-                 "  hit-policy " (:hit-policy ruleset)
-                 "  frame " frames))
-      (separator)
-      ;; Decision table grid
-      ;; Measured columns: rule id fixed from widest id, when/then
-      ;; stretch and wrap -- equal thirds clipped B612 text.
-      (when (begin-table-ex "rules" 3 (+ 34.0 (* 27.0 (inc (count (:rules ruleset))))))
-        (setup-column "rule"
-                      (+ 24.0 (apply max 60.0
-                                     (map #(text-width (str (:id %)))
-                                          (:rules ruleset)))))
-        (setup-column "when" 0.0)
-        (setup-column "then" 0.0)
-        (headers-row)
-        (doseq [rule (:rules ruleset)]
-          (table-next-row)
-          (table-next-column) (text (str (:id rule)))
-          (table-next-column)
-          (text-wrapped 0.12 0.14 0.18
-                        (if (empty? (:when rule))
-                          "(always)"
-                          (apply str (interpose ", " (map condition-label (:when rule))))))
-          (table-next-column)
-          (text-wrapped 0.12 0.14 0.18 (pr-str (:then rule))))
-        (end-table))
-      (separator)
-      ;; GUI rule authoring: type a rule, add it, save the ruleset
-      (text "author a rule")
-      (let [rid (do (set-item-width 200.0) (input-text "rule id" "new-rule"))
-            field (do (set-item-width 220.0) (combo-search "field" "monthly-income" (apply str (interpose "," (map (comp name :name) (:inputs ruleset))))))
-            op (do (set-item-width 140.0) (combo-search "operator" "<=" "<=,>=,<,>,=,!=,in,between"))
-            value (do (set-item-width 140.0) (input-text "value" "2000"))
-            decision (do (set-item-width 220.0) (combo-search "decision" "partial-grant" (apply str (interpose "," (decision-options ruleset)))))]
-        (action-btn! (facade/state-changing :add-rule "Add rule" nil)
-                   (fn [] (add-rule! rid field op value decision)))
-        (same-line)
-        (action-btn! (facade/state-changing :save-ruleset "Save ruleset" nil)
-                   (fn [] (spit "ruleset.edn" (pr-str (:ruleset @state)))
-                     (swap! state assoc :result {:output {:decision :saved-to-ruleset-edn}}))))
-      (separator)
-      ;; Flow canvas (imnodes): rules as linked nodes, in order
-      (text "flow")
-      ;; Static begin + set-pos only on fit: node_begin reset the
-      ;; position every frame, so nodes could not be dragged.
-      ;; Spacing from measured title/decision widths + gap.
-      (let [widths (mapv (fn [rule]
-                           (+ 44.0 (max (text-width (str (:id rule)))
-                                        (text-width (str (get-in rule [:then :decision]))))))
-                         (:rules ruleset))
-            fit-key [(:id ruleset) (count (:rules ruleset))]
-            fit? (not= fit-key (:flow-fit-key @state))]
-        (nodes-begin)
-        (doseq [[i rule] (map-indexed vector (:rules ruleset))]
-          (when fit?
-            (node-set-pos i
-                          (+ 24.0 (reduce + 0.0
-                                          (map #(+ % 56.0)
-                                               (take i widths))))
-                          40.0))
-          (node-begin i (str (:id rule)))
-          (node-input (+ 100 (* i 2)) "in")
-          (node-output (+ 101 (* i 2)) (str (get-in rule [:then :decision])))
-          (node-end))
-        (when fit? (swap! state assoc :flow-fit-key fit-key)))
-      (doseq [i (range (dec (count (:rules ruleset))))]
-        (node-link i (+ 101 (* i 2)) (+ 100 (* (inc i) 2))))
-      (nodes-end)
-      (separator)
-      ;; Sample input, generated from the ruleset schema:
-      ;; numbers get knobs ranged by rule thresholds, booleans toggles,
-      ;; keywords searchable autocomplete from values used in rules.
-      (doseq [{field-name :name field-type :type} (:inputs ruleset)]
-        (let [current (get input field-name)]
-          (swap! state update :input assoc field-name
-                 (case field-type
-                   :number (let [ts (thresholds-for ruleset field-name)
-                                 hi (if (seq ts) (* 1.5 (apply max ts)) 100.0)]
-                             (knob (name field-name) (double (or current 0)) 0.0 hi))
-                   :boolean (toggle (name field-name) (boolean current))
-                   :keyword (keyword (combo-search (name field-name)
-                                                   (name (or current :none))
-                                                   (apply str (interpose "," (keyword-options ruleset field-name)))))
-                   :string (input-text (name field-name) (str current))
-                   current))
-          (tooltip (str field-name " (" field-type ") from ruleset schema"))))
-      (action-btn! (facade/state-changing :evaluate "Evaluate" nil) (fn []
-        (let [{:keys [entry result]} (store/decide ruleset (:input @state))]
-          (store/append-decision "decisions.edn" entry)
-          (swap! state assoc :result result
-                 :log (conj (:log @state) entry)))))
-      (same-line)
-      (action-btn! (facade/benign :replay-log "Replay log" nil) (fn []
-        (swap! state assoc :result
-               {:output (mapv (fn [entry]
-                                (:reproduces? (store/replay ruleset entry)))
-                              (:log @state))
-                :fired [] :trace [] :error nil})))
-      (separator)
-      (when result
-        (doseq [line (engine/explain result)]
-          (text line)))
-      (separator)
-      (text "simulation lab")
-      (action-btn! (facade/benign :run-simulation "Run simulation" nil)
-                   (fn [] (run-simulation! ruleset)))
-      (doseq [line sim-lines] (text-wrapped 0.12 0.14 0.18 line))
-      (when (seq sweep)
-        (series-clear!)
-        (doseq [{:keys [value output]} sweep]
-          (series-push! value (decision-score output)))
-        (when (begin-plot "what-if: decision vs monthly income")
-          (plot-line "0 ineligible, 1 review, 2 partial, 3 full, 4 crisis")
-          (end-plot)))
-      (separator)
-      (text "monitoring dashboard")
-      (action-btn! (facade/benign :refresh-dashboard "Refresh dashboard" nil) (fn []
-        (let [summary (dashboard/summarize (:log @state))]
-          (swap! state assoc
-                 :dash-lines (dashboard/summary-lines summary)
-                 :dash-counts (mapv (fn [[_ v]] (double v))
-                                    (sort-by first (:by-decision summary)))))))
-      (doseq [line dash-lines] (text-wrapped 0.12 0.14 0.18 line))
-      (when (seq dash-counts)
-        (series-clear!)
-        (doseq [[i v] (map-indexed vector dash-counts)]
-          (series-push! (double i) v))
-        (when (begin-plot "decisions by outcome (count)")
-          (plot-line "count")
-          (end-plot)))
-      (separator)
-      (text (str "decision log: " (count log) " entries"))
-      (doseq [entry (take-last 5 log)]
-        (text (str (:id entry) "  " (pr-str (:output entry))
-                   "  fired " (pr-str (:fired entry))))))
-    (end-window)))
+  (let [snapshot @state]
+    (try
+      (when (begin-window "Rule Studio")
+        (uic/render! (views/view-studio snapshot)
+                     {:emit!        emit!
+                      :confirm-atom state
+                      :flow-fit-key (:flow-fit-key snapshot)
+                      :handlers     studio-handlers}))
+      (finally
+        (end-window)))))
 
 (defn -main [& args]
   (println "studio.core loaded; GUI entry is cpp/gui_main.cpp"))

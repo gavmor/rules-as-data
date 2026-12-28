@@ -20,13 +20,14 @@ concurrency:
 
 jobs:
   build:
-    uses: gavmor/cljn-cosmo/.github/workflows/build-app.yml@v0.4.10
+    uses: gavmor/cljn-cosmo/.github/workflows/build-app.yml@v0.4.11
     with:
       artifact-name: rules-ape
       test-command: |
         "$JANK_BIN" --module-path src:test:$KIT_DIR/src run-main rules.engine-test
         "$JANK_BIN" --module-path src:test:$KIT_DIR/src run-main rules.simulate-test
         "$JANK_BIN" --module-path src:test:$KIT_DIR/src run-main rules.release-test
+        "$JANK_BIN" --module-path src:test:$KIT_DIR/src run-main studio.views-test
 
   smoke-linux:
     needs: build

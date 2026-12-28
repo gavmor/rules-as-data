@@ -1,0 +1,210 @@
+(ns studio.views-test
+  "Headless catamorphism tests for `studio.views` using `kit.ui-tree`
+   (`collect-descriptors`, `collect-surfaces`, `fold-tree`, `resolve-cmd`,
+   `interpret`) and `kit.ui-facade` (`validate-descriptor`, `validate-surface`).
+   Runs with zero C++ / Dear ImGui / Xvfb dependencies."
+  (:require [clojure.test :refer [deftest is run-tests testing]]
+            [kit.ui-facade :as facade]
+            [kit.ui-tree :as tree]
+            [rules.engine :as engine]
+            [rules.store :as store]
+            [studio.views :as views]))
+
+(def ^:private energy-ruleset
+  (store/load-ruleset "examples/energy-assistance.edn"))
+
+(def ^:private loan-ruleset
+  (store/load-ruleset "examples/loan-approval.edn"))
+
+(def ^:private rich-ruleset
+  {:id         :synthetic-all-types
+   :version    1
+   :owner      "qa"
+   :status     :approved
+   :hit-policy :first
+   :inputs     [{:name :score :type :number}
+                {:name :flag :type :boolean}
+                {:name :tier :type :keyword}
+                {:name :note :type :string}]
+   :rules      [{:id :gold :when {:score [:>= 100] :tier :gold :flag true}
+                 :then {:decision :approve}}
+                {:id :silver :when {:tier :silver}
+                 :then {:decision :manual-review}}
+                {:id :default :when {}
+                 :then {:decision :decline}}]})
+
+(defn- full-studio-state [ruleset input]
+  (let [res (engine/evaluate ruleset input)]
+    {:ruleset     ruleset
+     :input       input
+     :author      views/default-author
+     :result      res
+     :log         [{:id      "d-1"
+                    :output  (:output res)
+                    :fired   (:fired res)
+                    :ruleset (:id ruleset)
+                    :version (:version ruleset)
+                    :error   nil}]
+     :frames      12
+     :sim-lines   ["simulation: 8/8 saved cases pass"
+                   "shadow v1 vs v2: 4/8 cases change"]
+     :sweep       [{:value 0.0 :output {:decision :full-grant}}
+                   {:value 2500.0 :output {:decision :partial-grant}}
+                   {:value 4000.0 :output {:decision :ineligible}}]
+     :dash-lines  ["decisions: 1  errors: 0  error-rate: 0.0"]
+     :dash-counts [1.0 2.0 3.0]}))
+
+(defn- assert-valid-tree! [label view-tree]
+  (let [descs (tree/collect-descriptors view-tree)
+        surfs (tree/collect-surfaces view-tree)]
+    (doseq [d descs]
+      (let [v (facade/validate-descriptor d)]
+        (is (facade/valid? v)
+            (str label " invalid descriptor " (:id d) ": " (pr-str v)))))
+    (doseq [s surfs]
+      (let [v (facade/validate-surface s)]
+        (is (facade/valid? v)
+            (str label " invalid surface: " (pr-str v)))))
+    {:descriptors descs :surfaces surfs}))
+
+(defn- count-closures-in-tree [view-tree]
+  (let [map-fns (fn [m]
+                  (reduce (fn [n [_ v]] (+ n (if (fn? v) 1 0))) 0 m))
+        sum-all (fn [xs] (reduce + 0 xs))]
+    (tree/fold-tree
+     {:empty      (fn [] 0)
+      :leaf       (fn [x] (if (fn? x) 1 0))
+      :descriptor (fn [d] (map-fns d))
+      :surface    (fn [s]
+                    (+ (if (:primary s) (map-fns (:primary s)) 0)
+                       (reduce + 0 (map map-fns (:controls s [])))))
+      :node       (fn [_ attrs child-accs]
+                    (+ (map-fns attrs) (sum-all child-accs)))
+      :seq        sum-all}
+     view-tree)))
+
+(deftest catamorphism-descriptors-and-surfaces-test
+  (testing "full Rule Studio tree on energy-assistance passes all facade contracts"
+    (let [st  (full-studio-state energy-ruleset
+                                 {:household-size 3.0
+                                  :monthly-income 2100.0
+                                  :arrears false
+                                  :vulnerable true
+                                  :heating :electric})
+          t   (views/view-studio st)
+          {:keys [descriptors surfaces]} (assert-valid-tree! "energy-assistance" t)
+          ids (keep :id descriptors)]
+      (is (>= (count descriptors) 14))
+      (is (= 3 (count surfaces)))
+      (is (= (count ids) (count (distinct ids)))
+          "all control IDs in view-studio must be globally unique")))
+
+  (testing "loan-approval ruleset with mismatched author defaults and empty input stays valid"
+    (let [st (full-studio-state loan-ruleset {})
+          t  (views/view-studio st)
+          {:keys [descriptors surfaces]} (assert-valid-tree! "loan-approval" t)]
+      (is (>= (count descriptors) 13))
+      (is (= 3 (count surfaces)))))
+
+  (testing "synthetic ruleset exercising all 4 input types + out-of-range numeric value"
+    (let [st (full-studio-state rich-ruleset
+                                {:score 9999.0 :flag true :tier :bronze :note "hello"})
+          t  (views/view-studio st)
+          {:keys [descriptors]} (assert-valid-tree! "synthetic" t)
+          kinds (set (map :kind descriptors))]
+      (is (contains? kinds :bounded-numeric))
+      (is (contains? kinds :toggle))
+      (is (contains? kinds :selection))
+      (is (contains? kinds :text-input))
+      (is (contains? kinds :action))))
+
+  (testing "loading state (nil ruleset) and individual view-* constructors"
+    (let [st (full-studio-state energy-ruleset {:monthly-income 1800.0})]
+      (assert-valid-tree! "loading" (views/view-studio {:ruleset nil}))
+      (assert-valid-tree! "header" (views/view-header energy-ruleset 1))
+      (assert-valid-tree! "rules-table" (views/view-rules-table energy-ruleset))
+      (assert-valid-tree! "author" (views/view-author-section energy-ruleset nil))
+      (assert-valid-tree! "flow" (views/view-flow-section energy-ruleset))
+      (assert-valid-tree! "inputs-eval" (views/view-inputs-and-eval energy-ruleset (:input st)))
+      (assert-valid-tree! "explanation" (views/view-explanation (:result st)))
+      (assert-valid-tree! "simulation" (views/view-simulation-section (:sim-lines st) (:sweep st)))
+      (assert-valid-tree! "dashboard" (views/view-dashboard-section (:dash-lines st) (:dash-counts st)))
+      (assert-valid-tree! "decision-log" (views/view-decision-log (:log st))))))
+
+(deftest applicative-and-command-templates-test
+  (testing "view trees contain zero closures (strictly Applicative)"
+    (let [t (views/view-studio
+             (full-studio-state rich-ruleset
+                                {:score 50.0 :flag false :tier :gold :note "ok"}))]
+      (is (= 0 (count-closures-in-tree t)))))
+
+  (testing "every interactive descriptor resolves to a valid command map"
+    (let [t     (views/view-studio
+                 (full-studio-state rich-ruleset
+                                    {:score 50.0 :flag false :tier :gold :note "ok"}))
+          descs (tree/collect-descriptors t)]
+      (doseq [d descs]
+        (cond
+          (= :action (:kind d))
+          (let [sim-cmd (facade/simulate-select d nil)]
+            (is (map? sim-cmd))
+            (is (keyword? (:cmd sim-cmd))))
+
+          (contains? #{:toggle :selection :bounded-numeric :text-input} (:kind d))
+          (let [sample (cond
+                         (= :toggle (:kind d)) true
+                         (= :selection (:kind d)) (first (:options d))
+                         (= :bounded-numeric (:kind d)) (:min d)
+                         :else "abc")
+                resolved (tree/resolve-cmd (:cmd d) sample)]
+            (is (map? resolved)
+                (str "expected closed template command for " (:id d)))
+            (is (contains? #{:author/set :input/set} (:cmd resolved)))
+            (is (= sample (:value resolved))))))))
+
+  (testing "every :selection descriptor supplies declarative Profunctor :labels"
+    (let [t    (views/view-studio
+                (full-studio-state rich-ruleset
+                                   {:score 50.0 :flag false :tier :gold :note "ok"}))
+          sels (filter #(= :selection (:kind %)) (tree/collect-descriptors t))]
+      (is (pos? (count sels)))
+      (doseq [s sels]
+        (is (map? (:labels s)))
+        (doseq [opt (:options s)]
+          (is (string? (get (:labels s) opt))))))))
+
+(deftest headless-interpret-smoke-test
+  (testing "entire view-studio tree interprets headlessly with zero ImGui/Xvfb"
+    (let [st       (full-studio-state energy-ruleset
+                                      {:household-size 3.0
+                                       :monthly-income 2100.0
+                                       :arrears false
+                                       :vulnerable true
+                                       :heating :electric})
+          t        (views/view-studio st)
+          seen     (atom {:descriptors 0 :surfaces 0 :plots 0 :flow 0 :tables 0})
+          handlers {:fragment     (fn [_ cs ctx] (tree/interpret-seq ctx cs))
+                    :row          (fn [_ cs ctx] (tree/interpret-seq ctx (tree/flatten-nodes cs)))
+                    :sep          (fn [_ _ _] nil)
+                    :text         (fn [_ _ _] nil)
+                    :text-wrapped (fn [_ _ _] nil)
+                    :tooltip      (fn [_ _ _] nil)
+                    :rules-table  (fn [_ _ _] (swap! seen update :tables inc))
+                    :flow-canvas  (fn [_ _ _] (swap! seen update :flow inc))
+                    :line-plot    (fn [_ _ _] (swap! seen update :plots inc))
+                    :descriptor   (fn [_ _ _] (swap! seen update :descriptors inc))
+                    :surface      (fn [s _ ctx]
+                                    (swap! seen update :surfaces inc)
+                                    (tree/interpret-seq ctx (:controls s)))}]
+      (tree/interpret t {:handlers handlers})
+      (is (= 1 (:tables @seen)))
+      (is (= 1 (:flow @seen)))
+      (is (= 2 (:plots @seen)))
+      (is (= 3 (:surfaces @seen)))
+      (is (>= (:descriptors @seen) 14)))))
+
+(defn -main [& _]
+  (let [{:keys [fail error]} (run-tests 'studio.views-test)]
+    (when (pos? (+ (or fail 0) (or error 0)))
+      (throw (ex-info "studio.views-test failures"
+                      {:fail fail :error error})))))
