@@ -8,6 +8,7 @@
             [rules.dashboard :as dashboard]
             [studio.views :as views]
             [kit.diag :as diag]
+            [kit.prof :as prof]
             [kit.resource :as kres]
             [kit.ui-components :as uic])
   (:include "plot_bridge.hpp")
@@ -46,52 +47,59 @@
 
 (defn- ensure-loaded! []
   (when-not (:ruleset @state)
-    (swap! state assoc
-           :ruleset (store/load-ruleset
-                     (if (getenv "RULES_STUDIO_RULESET")
-                       (cpp/std.string (getenv "RULES_STUDIO_RULESET"))
-                       "examples/energy-assistance.edn"))
-           :log (store/read-log "decisions.edn"))))
+    (prof/with-scope "rules/ensure-loaded!"
+      (swap! state assoc
+             :ruleset (store/load-ruleset
+                       (if (getenv "RULES_STUDIO_RULESET")
+                         (cpp/std.string (getenv "RULES_STUDIO_RULESET"))
+                         "examples/energy-assistance.edn"))
+             :log (store/read-log "decisions.edn")))))
 
 (defn- run-simulation! [ruleset]
-  (let [cases (store/read-edn
-               (slurp (if (getenv "RULES_STUDIO_CASES")
-                        (cpp/std.string (getenv "RULES_STUDIO_CASES"))
-                        "examples/households.edn")))
-        proposed (store/load-ruleset
-                  (if (getenv "RULES_STUDIO_PROPOSED")
-                    (cpp/std.string (getenv "RULES_STUDIO_PROPOSED"))
-                    "examples/energy-assistance-v2.edn"))
-        rows (sim/run-cases ruleset cases)
-        cov (sim/coverage ruleset (mapv :input cases))
-        sh (sim/shadow ruleset proposed (mapv :input cases))
-        sweep (sim/counterfactual ruleset (:input @state) :monthly-income
-                                  (map #(* % 250.0) (range 25)))]
-    (swap! state assoc
-           :sweep sweep
-           :sim-lines
-           (vec
-            (concat
-             [(str "simulation: " (count (filter #(= true (:pass? %)) rows))
-                   "/" (count rows) " saved cases pass")]
-             (map (fn [{:keys [rule matched fired]}]
-                    (str "  coverage " rule " matched " matched
-                         "/" (:cases cov) " fired " fired))
-                  (:rules cov))
-             [(str "shadow v" (:version ruleset) " vs v" (:version proposed)
-                   ": " (:changed sh) "/" (:cases sh) " cases change")]
-             (map (fn [row]
-                    (str "  " (pr-str (:input row)) " "
-                         (pr-str (get-in row [:a :output])) " -> "
-                         (pr-str (get-in row [:b :output]))))
-                  (:changed-rows sh)))))))
+  (prof/with-scope "rules/run-simulation!"
+    (let [cases (store/read-edn
+                 (slurp (if (getenv "RULES_STUDIO_CASES")
+                          (cpp/std.string (getenv "RULES_STUDIO_CASES"))
+                          "examples/households.edn")))
+          proposed (store/load-ruleset
+                    (if (getenv "RULES_STUDIO_PROPOSED")
+                      (cpp/std.string (getenv "RULES_STUDIO_PROPOSED"))
+                      "examples/energy-assistance-v2.edn"))
+          rows (prof/with-scope "rules/sim-cases" (sim/run-cases ruleset cases))
+          cov (prof/with-scope "rules/sim-coverage" (sim/coverage ruleset (mapv :input cases)))
+          sh (prof/with-scope "rules/sim-shadow" (sim/shadow ruleset proposed (mapv :input cases)))
+          sweep (prof/with-scope "rules/sim-counterfactual"
+                  (sim/counterfactual ruleset (:input @state) :monthly-income
+                                      (map #(* % 250.0) (range 25))))]
+      (prof/data! "sim_cases##count" (count cases))
+      (prof/data! "sim_shadow_changed##count" (:changed sh))
+      (swap! state assoc
+             :sweep sweep
+             :sim-lines
+             (vec
+              (concat
+               [(str "simulation: " (count (filter #(= true (:pass? %)) rows))
+                     "/" (count rows) " saved cases pass")]
+               (map (fn [{:keys [rule matched fired]}]
+                      (str "  coverage " rule " matched " matched
+                           "/" (:cases cov) " fired " fired))
+                    (:rules cov))
+               [(str "shadow v" (:version ruleset) " vs v" (:version proposed)
+                     ": " (:changed sh) "/" (:cases sh) " cases change")]
+               (map (fn [row]
+                      (str "  " (pr-str (:input row)) " "
+                           (pr-str (get-in row [:a :output])) " -> "
+                           (pr-str (get-in row [:b :output]))))
+                    (:changed-rows sh))))))))
 
 (defn- refresh-dashboard! []
-  (let [summary (dashboard/summarize (:log @state))]
-    (swap! state assoc
-           :dash-lines (vec (dashboard/summary-lines summary))
-           :dash-counts (mapv (fn [[_ v]] (double v))
-                              (sort-by first (:by-decision summary))))))
+  (prof/with-scope "rules/refresh-dashboard!"
+    (let [summary (dashboard/summarize (:log @state))]
+      (prof/data! "log_entries##count" (count (:log @state)))
+      (swap! state assoc
+             :dash-lines (vec (dashboard/summary-lines summary))
+             :dash-counts (mapv (fn [[_ v]] (double v))
+                                (sort-by first (:by-decision summary)))))))
 
 (defn- parse-value [s]
   (cond
@@ -188,72 +196,75 @@
    ;; Measured columns: rule id fixed from widest id, when/then
    ;; stretch and wrap -- equal thirds clipped B612 text.
    (fn [{:keys [id rows]} _children _ctx]
-     (when (begin-table-ex (or id "rules") 3 (+ 34.0 (* 27.0 (inc (count rows)))))
-       (try
-         (setup-column "rule"
-                       (+ 24.0 (apply max 60.0
-                                      (map #(text-width (:id %)) rows))))
-         (setup-column "when" 0.0)
-         (setup-column "then" 0.0)
-         (headers-row)
-         (loop [rem rows]
-           (when (seq rem)
-             (let [row (first rem)]
-               (table-next-row)
-               (table-next-column) (text (:id row))
-               (table-next-column) (text-wrapped 0.12 0.14 0.18 (:when row))
-               (table-next-column) (text-wrapped 0.12 0.14 0.18 (:then row)))
-             (recur (rest rem))))
-         (finally
-           (end-table)))))
+     (prof/with-scope "rules/render-table"
+       (when (begin-table-ex (or id "rules") 3 (+ 34.0 (* 27.0 (inc (count rows)))))
+         (try
+           (setup-column "rule"
+                         (+ 24.0 (apply max 60.0
+                                        (map #(text-width (:id %)) rows))))
+           (setup-column "when" 0.0)
+           (setup-column "then" 0.0)
+           (headers-row)
+           (loop [rem rows]
+             (when (seq rem)
+               (let [row (first rem)]
+                 (table-next-row)
+                 (table-next-column) (text (:id row))
+                 (table-next-column) (text-wrapped 0.12 0.14 0.18 (:when row))
+                 (table-next-column) (text-wrapped 0.12 0.14 0.18 (:then row)))
+               (recur (rest rem))))
+           (finally
+             (end-table))))))
 
    :flow-canvas
    ;; Static begin + set-pos only on fit: node_begin reset the
    ;; position every frame, so nodes could not be dragged.
    ;; Spacing from measured title/decision widths + gap.
    (fn [{:keys [fit-key nodes]} _children ctx]
-     (let [widths (mapv (fn [{:keys [label decision]}]
-                          (+ 44.0 (max (text-width label)
-                                       (text-width decision))))
-                        nodes)
-           fit?   (not= fit-key (:flow-fit-key ctx))
-           n      (count nodes)]
-       (nodes-begin)
-       (try
-         (loop [i 0 x 24.0]
-           (when (< i n)
-             (let [{:keys [id label decision]} (nth nodes i)]
-               (when fit?
-                 (node-set-pos id x 40.0))
-               (node-begin id label)
-               (try
-                 (node-input (+ 100 (* id 2)) "in")
-                 (node-output (+ 101 (* id 2)) decision)
-                 (finally (node-end)))
-               (recur (inc i) (+ x (nth widths i) 56.0)))))
-         (when fit?
-           (when-let [emit-fn (:emit! ctx)]
-             (emit-fn {:cmd :ui/set :key :flow-fit-key :value fit-key})))
-         (loop [i 0]
-           (when (< i (dec n))
-             (node-link i (+ 101 (* i 2)) (+ 100 (* (inc i) 2)))
-             (recur (inc i))))
-         (finally
-           (nodes-end)))))
+     (prof/with-scope "rules/render-flow-canvas"
+       (let [widths (mapv (fn [{:keys [label decision]}]
+                            (+ 44.0 (max (text-width label)
+                                         (text-width decision))))
+                          nodes)
+             fit?   (not= fit-key (:flow-fit-key ctx))
+             n      (count nodes)]
+         (nodes-begin)
+         (try
+           (loop [i 0 x 24.0]
+             (when (< i n)
+               (let [{:keys [id label decision]} (nth nodes i)]
+                 (when fit?
+                   (node-set-pos id x 40.0))
+                 (node-begin id label)
+                 (try
+                   (node-input (+ 100 (* id 2)) "in")
+                   (node-output (+ 101 (* id 2)) decision)
+                   (finally (node-end)))
+                 (recur (inc i) (+ x (nth widths i) 56.0)))))
+           (when fit?
+             (when-let [emit-fn (:emit! ctx)]
+               (emit-fn {:cmd :ui/set :key :flow-fit-key :value fit-key})))
+           (loop [i 0]
+             (when (< i (dec n))
+               (node-link i (+ 101 (* i 2)) (+ 100 (* (inc i) 2)))
+               (recur (inc i))))
+           (finally
+             (nodes-end))))))
 
    :line-plot
    (fn [{:keys [title series-label points]} _children _ctx]
-     (when (seq points)
-       (series-clear!)
-       (loop [rem points]
-         (when (seq rem)
-           (let [[x y] (first rem)]
-             (series-push! (double x) (double y)))
-           (recur (rest rem))))
-       (when (begin-plot title)
-         (try
-           (plot-line series-label)
-           (finally (end-plot))))))})
+     (prof/with-scope "rules/render-line-plot"
+       (when (seq points)
+         (series-clear!)
+         (loop [rem points]
+           (when (seq rem)
+             (let [[x y] (first rem)]
+               (series-push! (double x) (double y)))
+             (recur (rest rem))))
+         (when (begin-plot title)
+           (try
+             (plot-line series-label)
+             (finally (end-plot)))))))})
 
 (def ^:private studio-handlers
   (merge uic/default-handlers app-handlers))
@@ -272,13 +283,16 @@
     (refresh-dashboard!))
   (swap! state update :frames inc)
   (let [snapshot @state]
+    (prof/data! "rules_count##count" (count (get-in snapshot [:ruleset :rules])))
     (try
       (when (begin-window "Rule Studio")
-        (uic/render! (views/view-studio snapshot)
-                     {:emit!        emit!
-                      :confirm-atom state
-                      :flow-fit-key (:flow-fit-key snapshot)
-                      :handlers     studio-handlers}))
+        (let [tree (prof/with-scope "rules/build-view"
+                     (views/view-studio snapshot))]
+          (uic/render! tree
+                       {:emit!        emit!
+                        :confirm-atom state
+                        :flow-fit-key (:flow-fit-key snapshot)
+                        :handlers     studio-handlers})))
       (finally
         (end-window)))))
 
