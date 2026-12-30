@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   build:
-    uses: gavmor/cljn-cosmo/.github/workflows/build-app.yml@v0.4.12
+    uses: gavmor/cljn-cosmo/.github/workflows/build-app.yml@v0.5.6
     with:
       artifact-name: rules-ape
       test-command: |
@@ -28,6 +28,82 @@ jobs:
         "$JANK_BIN" --module-path src:test:$KIT_DIR/src run-main rules.simulate-test
         "$JANK_BIN" --module-path src:test:$KIT_DIR/src run-main rules.release-test
         "$JANK_BIN" --module-path src:test:$KIT_DIR/src run-main studio.views-test
+
+  studio-acceptance-linux:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      SEQUENTIAL: "1"
+      JOBS: "2"
+      JANK_COSMO_OPT: "-Os"
+      MISE_DISABLE_TOOLS: "leiningen"
+    steps:
+      - name: Checkout app
+        uses: actions/checkout@v4
+        with: { path: app }
+      - name: Resolve kit version from app.edn
+        id: kit
+        run: |
+          version="$(grep -o ':kit/version "[^"]*"' app/app.edn | head -1 | cut -d'"' -f2)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "ref=v$version" >> "$GITHUB_OUTPUT"
+      - name: Checkout kit
+        uses: actions/checkout@v4
+        with:
+          repository: gavmor/cljn-cosmo
+          ref: ${{ steps.kit.outputs.ref }}
+          path: kit
+      - name: Install host deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libstdc++-14-dev gcc-14 g++-14 libxml2
+      - name: Install Leiningen 2.11.2
+        run: |
+          mkdir -p "$HOME/.lein/self-installs"
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/technomancy/leiningen/2.11.2/bin/lein -o /tmp/lein
+          sudo install -m 0755 /tmp/lein /usr/local/bin/lein
+          curl -fsSL --retry 3 https://github.com/technomancy/leiningen/releases/download/2.11.2/leiningen-2.11.2-standalone.jar \
+            -o "$HOME/.lein/self-installs/leiningen-2.11.2-standalone.jar"
+      - name: Install mise + kit toolchain
+        uses: jdx/mise-action@v2
+        with:
+          install: true
+          cache: true
+          cache_key_prefix: mise-v1
+          working_directory: kit
+      - name: Install lein-cosmo plugin
+        working-directory: kit/lein-cosmo
+        run: mise exec -- lein install
+      - name: Cache prebuilt kit artifacts
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/cljn-cosmo
+          key: cljn-cosmo-prebuilt-${{ runner.os }}-${{ runner.arch }}-${{ steps.kit.outputs.version }}-
+      - name: Build rules-studio-te.com (:ui/imgui-test-engine, test-only)
+        working-directory: kit
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/kit/target/tmp" "$GITHUB_WORKSPACE/app/target/tmp"
+          cat > "$GITHUB_WORKSPACE/app/app.edn" <<EOF
+          {:app/name "rules-as-data-te"
+           :kit/version "${{ steps.kit.outputs.version }}"
+           :binaries
+           [{:name "rules-studio-te" :kind :gui :entry studio.core
+             :capabilities #{:ui/core :ui/plots :ui/nodes :ui/imgui-test-engine}}]
+           :source-paths ["src"]
+           :resource-paths ["resources"]}
+          EOF
+          trap 'git -C "$GITHUB_WORKSPACE/app" checkout -- app.edn' EXIT
+          KIT_ARCH=x86_64 mise exec -- lein cosmo build "$GITHUB_WORKSPACE/app"
+      - name: Run headless Dear ImGui Test Engine acceptance suite
+        working-directory: app
+        run: |
+          KIT_DIR="$(find "$HOME/.cache/cljn-cosmo/kits/${{ steps.kit.outputs.version }}" -mindepth 1 -maxdepth 1 -type d | head -1)"
+          JANK_BIN="$KIT_DIR/.toolchain/host-jank/usr/local/bin/jank"
+          chmod +x target/rules-studio-te.com
+          ./target/rules-studio-te.com --null-backend --te-smoke --te-junit target/te-smoke-junit.xml
+          RULES_STUDIO_BIN=./target/rules-studio-te.com RULES_AT_BACKEND=null \
+            "$JANK_BIN" --module-path "src:test:$KIT_DIR/src" -I "$KIT_DIR/cpp" run-main studio.gui-acceptance-test
 
   smoke-linux:
     needs: build
