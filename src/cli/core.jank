@@ -1,5 +1,6 @@
 (ns cli.core
-  (:require [rules.engine :as engine]
+  (:require [kit.prof :as prof]
+            [rules.engine :as engine]
             [rules.store :as store]
             [rules.simulate :as sim]
             [rules.release :as release]
@@ -27,7 +28,8 @@
 
 (defn -main [& args]
   (let [[cmd a b c d e] args]
-    (case cmd
+    (prof/with-scope (str "rules-cli/" (or cmd "usage"))
+      (case cmd
       "validate"
       (let [ruleset (store/load-ruleset a)
             {:keys [valid? errors]} (engine/validate ruleset)]
@@ -162,4 +164,4 @@
                       (dashboard/summarize entries))]
           (println line)))
 
-      (usage))))
+      (usage)))))

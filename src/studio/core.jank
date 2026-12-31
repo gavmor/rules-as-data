@@ -4,6 +4,7 @@
    renders panes directly with `kit.imgui`, ImNodes, and ImPlot."
   (:require [kit.diag :as diag]
             [kit.imgui :as ui]
+            [kit.prof :as prof]
             [kit.resource :as kres]
             [rules.dashboard :as dashboard]
             [rules.engine :as engine]
@@ -45,6 +46,7 @@
            :log (store/read-log "decisions.edn"))))
 
 (defn- run-simulation! [ruleset]
+  (prof/with-scope "rules/run-simulation!"
   (let [cases (store/read-edn
                (slurp (if (getenv "RULES_STUDIO_CASES")
                         (cpp/std.string (getenv "RULES_STUDIO_CASES"))
@@ -75,14 +77,18 @@
                     (str "  " (pr-str (:input row)) " "
                          (pr-str (get-in row [:a :output])) " -> "
                          (pr-str (get-in row [:b :output]))))
-                  (:changed-rows sh)))))))
+                  (:changed-rows sh)))))
+    (prof/data! "sim_cases##count" (count cases))
+    (prof/data! "sim_shadow_changed##count" (:changed sh)))))
 
 (defn- refresh-dashboard! []
-  (let [summary (dashboard/summarize (:log @state))]
-    (swap! state assoc
-           :dash-lines (vec (dashboard/summary-lines summary))
-           :dash-counts (mapv (fn [[_ v]] (double v))
-                              (sort-by first (:by-decision summary))))))
+  (prof/with-scope "rules/refresh-dashboard!"
+    (let [summary (dashboard/summarize (:log @state))]
+      (prof/data! "log_entries##count" (count (:log @state)))
+      (swap! state assoc
+             :dash-lines (vec (dashboard/summary-lines summary))
+             :dash-counts (mapv (fn [[_ v]] (double v))
+                                (sort-by first (:by-decision summary)))))))
 
 (defn- parse-value [s]
   (cond
@@ -150,6 +156,7 @@
 
 (defn- render-flow-section! [ruleset flow-fit-key]
   (ui/text! "flow")
+  (prof/with-scope "rules/render-flow-section!"
   (let [{:keys [fit-key nodes]} (views/project-flow-nodes ruleset)
         widths (mapv (fn [{:keys [label decision]}]
                        (+ 44.0 (max (text-width label) (text-width decision))))
@@ -175,7 +182,7 @@
           (node-link i (+ 101 (* i 2)) (+ 100 (* (inc i) 2)))
           (recur (inc i))))
       (finally
-        (nodes-end)))))
+        (nodes-end))))))
 
 (defn- render-inputs-and-eval! [ruleset input]
   (doseq [field-spec (:inputs ruleset)]
