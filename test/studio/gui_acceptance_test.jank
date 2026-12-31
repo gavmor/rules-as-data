@@ -1,0 +1,65 @@
+(ns studio.gui-acceptance-test
+  "Headless Dear ImGui Test Engine acceptance suite for Rule Studio
+   (kit.imgui-te over :ui/imgui-test-engine --null-backend)."
+  (:include "cstdlib")
+  (:require [clojure.string :as str]
+            [kit.imgui-te :as te]))
+
+(defn- getenv-str [k]
+  (let [p (cpp/std.getenv (str k))]
+    (when-not (nil? p)
+      (let [s (str p)]
+        (when-not (str/blank? s) s)))))
+
+(defn- ok! [res label]
+  (if (= :ok (first res))
+    (second res)
+    (throw (ex-info (str "FAIL [" label "]: " (pr-str res)) {:res res}))))
+
+(defn- texts []
+  (mapv :label (ok! (te/visible-texts) "visible-texts")))
+
+(defn- assert-text! [needle]
+  (let [ts (texts)]
+    (when-not (some #(str/includes? % needle) ts)
+      (throw (ex-info (str "Expected visible text containing " (pr-str needle))
+                      {:needle needle :texts ts})))))
+
+(defn -main [& _args]
+  (let [bin (or (getenv-str "RULES_STUDIO_BIN") "./target/rules-studio-te.com")
+        bk  (keyword (or (getenv-str "RULES_AT_BACKEND") "null"))]
+    (println "Rule Studio acceptance (" (name bk) ") against" bin)
+    (ok! (te/connect-process! {:binary bin :backend bk}) "connect")
+    (try
+      (ok! (te/set-ref! "Rule Studio") "set-ref Rule Studio")
+
+      ;; 1. Initial ruleset header and author section render
+      (assert-text! ":energy-assistance")
+      (assert-text! "author a rule")
+
+      ;; 2. Author and add a new rule
+      (ok! (te/input! "rule id##author-rule-id" "winter-boost") "set rule id")
+      (ok! (te/click! "Add rule##add-rule") "click Add rule")
+      (assert-text! ":winter-boost")
+
+      ;; 3. Set schema-driven numeric & boolean inputs and click Evaluate
+      (ok! (te/input! "monthly-income##input-monthly-income" 1500.0) "set monthly-income")
+      (ok! (te/check! "vulnerable##input-vulnerable") "check vulnerable")
+      (ok! (te/click! "Evaluate##evaluate") "click Evaluate")
+      (assert-text! "FIRED :winter-boost")
+      (assert-text! "output: {:decision :full-grant, :amount 600}")
+
+      ;; 4. Run simulation lab & refresh monitoring dashboard (TE auto-scrolls buttons into view)
+      (ok! (te/click! "Run simulation##run-simulation") "click Run simulation")
+      (assert-text! "simulation lab")
+      (ok! (te/click! "Refresh dashboard##refresh-dashboard") "click Refresh dashboard")
+      (assert-text! "coverage :winter-boost")
+      (assert-text! "shadow v1 vs v2:")
+      (assert-text! "monitoring dashboard")
+      (assert-text! "decisions:")
+      (ok! (te/scroll-to-y! "Rule Studio" 9999.0) "scroll to bottom")
+      (assert-text! "decision log:")
+
+      (println "Rule Studio GUI acceptance PASS")
+      (finally
+        (te/disconnect-process!)))))

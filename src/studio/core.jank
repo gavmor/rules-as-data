@@ -1,30 +1,20 @@
 (ns studio.core
-  "Rule Studio imperative shell: owns app state, side-effecting `emit!`
-   command dispatch, and minimal ImPlot / ImNodes custom handlers merged
-   over `kit.ui-components/default-handlers`. Pure view trees live in
-   `studio.views`."
-  (:require [rules.store :as store]
-            [rules.simulate :as sim]
-            [rules.dashboard :as dashboard]
-            [studio.views :as views]
-            [kit.diag :as diag]
+  "Rule Studio thin immediate-mode shell (Kit 0.5.12 `kit.imgui`).
+   Pure schema/formatting projections live in `studio.views`; this module
+   renders panes directly with `kit.imgui`, ImNodes, and ImPlot."
+  (:require [kit.diag :as diag]
+            [kit.imgui :as ui]
             [kit.resource :as kres]
-            [kit.ui-components :as uic])
+            [rules.dashboard :as dashboard]
+            [rules.engine :as engine]
+            [rules.simulate :as sim]
+            [rules.store :as store]
+            [studio.views :as views])
   (:include "plot_bridge.hpp")
   (:include "cstdlib")
   (:refer-global :rename {std.getenv getenv
                           ui.set_light_style set-light-style!
-                          ui.begin_window begin-window
-                          ui.end_window end-window
-                          ui.text text
                           ui.text_width text-width
-                          ui.text_wrapped text-wrapped
-                          ui.begin_table_ex begin-table-ex
-                          ui.table_setup_column setup-column
-                          ui.table_headers_row headers-row
-                          ui.table_next_row table-next-row
-                          ui.table_next_column table-next-column
-                          ui.end_table end-table
                           ui.nodes_begin nodes-begin
                           ui.nodes_end nodes-end
                           ui.node_begin_static node-begin
@@ -40,6 +30,7 @@
                           ui.end_plot end-plot}))
 
 (def ^:private studio-config (kres/read-edn! "rules/config.edn"))
+(def ^:private ink-rgb [0.12 0.14 0.18])
 
 (defonce state
   (atom (:studio-initial-state studio-config)))
@@ -117,146 +108,148 @@
     (swap! state update-in [:ruleset :rules]
            (fn [rs] (vec (concat (take idx rs) [rule] (drop idx rs)))))))
 
-;; ---------- Single command dispatcher ----------
+;; ---------- immediate-mode sections (`kit.imgui`) ----------
 
-(def ^:private command-handlers
-  {:ui/set
-   (fn [{:keys [key value]}]
-     (swap! state assoc key value))
+(defn- render-rules-table! [ruleset]
+  (let [rows  (views/project-rules-rows ruleset)
+        id-w  (+ 24.0 (apply max 60.0 (map #(text-width (:id %)) rows)))
+        h     (+ 34.0 (* 27.0 (inc (count rows))))]
+    (ui/with-table! "rules" 3
+      {:height  h
+       :columns [["rule" id-w] ["when" 0.0] ["then" 0.0]]}
+      (fn []
+        (doseq [{:keys [id when then]} rows]
+          (ui/table-next-row!)
+          (ui/table-next-column!) (ui/text! id)
+          (ui/table-next-column!) (ui/text-wrapped! when ink-rgb)
+          (ui/table-next-column!) (ui/text-wrapped! then ink-rgb))))))
 
-   :input/set
-   (fn [{:keys [field value]}]
-     (swap! state assoc-in [:input field] value))
+(defn- render-author-section! [ruleset author]
+  (let [{:keys [id field field-options field-labels op value decision dec-options dec-labels]}
+        (views/resolve-author ruleset author)]
+    (ui/text! "author a rule")
+    (when-let [v (ui/text-input! "rule id" id {:id :author-rule-id :width 200.0})]
+      (swap! state assoc-in [:author :id] v))
+    (when-let [v (ui/combo! "field" field field-options
+                            {:id :author-field :width 220.0 :labels field-labels})]
+      (swap! state assoc-in [:author :field] v))
+    (when-let [v (ui/combo! "operator" op views/operator-options
+                            {:id :author-op :width 140.0 :labels views/operator-labels})]
+      (swap! state assoc-in [:author :op] v))
+    (when-let [v (ui/text-input! "value" value {:id :author-value :width 140.0})]
+      (swap! state assoc-in [:author :value] v))
+    (when-let [v (ui/combo! "decision" decision dec-options
+                            {:id :author-decision :width 220.0 :labels dec-labels})]
+      (swap! state assoc-in [:author :decision] v))
+    (when (ui/button! "Add rule" {:id :add-rule})
+      (add-rule! id field op value decision))
+    (ui/same-line!)
+    (when (ui/button! "Save ruleset" {:id :save-ruleset})
+      (spit "ruleset.edn" (pr-str (:ruleset @state)))
+      (swap! state assoc :result {:output {:decision :saved-to-ruleset-edn}}))))
 
-   :author/set
-   (fn [{:keys [field value]}]
-     (swap! state assoc-in [:author field] value))
+(defn- render-flow-section! [ruleset flow-fit-key]
+  (ui/text! "flow")
+  (let [{:keys [fit-key nodes]} (views/project-flow-nodes ruleset)
+        widths (mapv (fn [{:keys [label decision]}]
+                       (+ 44.0 (max (text-width label) (text-width decision))))
+                     nodes)
+        fit?   (not= fit-key flow-fit-key)
+        n      (count nodes)]
+    (nodes-begin)
+    (try
+      (loop [i 0 x 24.0]
+        (when (< i n)
+          (let [{:keys [id label decision]} (nth nodes i)]
+            (when fit? (node-set-pos id x 40.0))
+            (node-begin id label)
+            (try
+              (node-input (+ 100 (* id 2)) "in")
+              (node-output (+ 101 (* id 2)) decision)
+              (finally (node-end)))
+            (recur (inc i) (+ x (nth widths i) 56.0)))))
+      (when fit?
+        (swap! state assoc :flow-fit-key fit-key))
+      (loop [i 0]
+        (when (< i (dec n))
+          (node-link i (+ 101 (* i 2)) (+ 100 (* (inc i) 2)))
+          (recur (inc i))))
+      (finally
+        (nodes-end)))))
 
-   :rule/add
-   (fn [_]
-     (let [{:keys [ruleset author]} @state
-           {:keys [id field op value decision]} (views/resolve-author ruleset author)]
-       (add-rule! id field op value decision)))
+(defn- render-inputs-and-eval! [ruleset input]
+  (doseq [field-spec (:inputs ruleset)]
+    (let [{:keys [type id field label tooltip] :as f}
+          (views/project-input-field ruleset input field-spec)]
+      (case type
+        :number
+        (when-let [v (ui/slider! label (:value f) (:lo f) (:hi f) {:id id :tooltip tooltip})]
+          (swap! state assoc-in [:input field] v))
 
-   :ruleset/save
-   (fn [_]
-     (spit "ruleset.edn" (pr-str (:ruleset @state)))
-     (swap! state assoc :result {:output {:decision :saved-to-ruleset-edn}}))
+        :boolean
+        (when-some [v (ui/toggle! label (:value f) {:id id :tooltip tooltip})]
+          (swap! state assoc-in [:input field] v))
 
-   :studio/evaluate
-   (fn [_]
-     (let [{:keys [ruleset input]} @state
-           {:keys [entry result]} (store/decide ruleset input)]
-       (store/append-decision "decisions.edn" entry)
-       (swap! state assoc :result result
-              :log (conj (:log @state) entry))))
+        :keyword
+        (when-let [v (ui/combo! label (:selected f) (:options f)
+                                {:id id :labels (:labels f) :tooltip tooltip})]
+          (swap! state assoc-in [:input field] v))
 
-   :studio/replay-log
-   (fn [_]
-     (let [{:keys [ruleset log]} @state]
-       (swap! state assoc :result
-              {:output (mapv (fn [entry]
-                               (:reproduces? (store/replay ruleset entry)))
-                             log)
-               :fired [] :trace [] :error nil})))
+        :string
+        (when-let [v (ui/text-input! label (:value f) {:id id :tooltip tooltip})]
+          (swap! state assoc-in [:input field] v))
 
-   :studio/run-simulation
-   (fn [_]
-     (run-simulation! (:ruleset @state)))
+        (do
+          (ui/muted! (:text f))
+          (ui/tooltip! tooltip)))))
+  (when (ui/primary-button! "Evaluate" {:id :evaluate})
+    (let [{:keys [entry result]} (store/decide ruleset (:input @state))]
+      (store/append-decision "decisions.edn" entry)
+      (swap! state assoc :result result :log (conj (:log @state) entry))))
+  (ui/same-line!)
+  (when (ui/button! "Replay log" {:id :replay-log})
+    (let [log (:log @state)]
+      (swap! state assoc :result
+             {:output (mapv (fn [entry] (:reproduces? (store/replay ruleset entry))) log)
+              :fired [] :trace [] :error nil}))))
 
-   :studio/refresh-dashboard
-   (fn [_]
-     (refresh-dashboard!))})
+(defn- render-line-plot! [title series-label points]
+  (when (seq points)
+    (series-clear!)
+    (doseq [[x y] points]
+      (series-push! (double x) (double y)))
+    (when (begin-plot title)
+      (try
+        (plot-line series-label)
+        (finally (end-plot))))))
 
-(defn emit!
-  "Single command dispatcher for all Rule Studio UI interactions."
-  [cmd]
-  (when (map? cmd)
-    (when-let [handler (get command-handlers (:cmd cmd))]
-      (handler cmd))))
+(defn- render-simulation-section! [ruleset sim-lines sweep]
+  (ui/text! "simulation lab")
+  (when (ui/button! "Run simulation" {:id :run-simulation})
+    (run-simulation! ruleset))
+  (doseq [line sim-lines]
+    (ui/text-wrapped! line ink-rgb))
+  (when (seq sweep)
+    (render-line-plot! "what-if: decision vs monthly income"
+                       "0 ineligible, 1 review, 2 partial, 3 full, 4 crisis"
+                       (views/project-sweep-points sweep))))
 
-;; ---------- Minimal ImPlot / ImNodes / measured-table display handlers ----------
+(defn- render-dashboard-section! [dash-lines dash-counts]
+  (ui/text! "monitoring dashboard")
+  (when (ui/button! "Refresh dashboard" {:id :refresh-dashboard})
+    (refresh-dashboard!))
+  (doseq [line dash-lines]
+    (ui/text-wrapped! line ink-rgb))
+  (when (seq dash-counts)
+    (render-line-plot! "decisions by outcome (count)"
+                       "count"
+                       (views/project-dashboard-points dash-counts))))
 
-(def ^:private app-handlers
-  {:text-wrapped
-   (fn [attrs children _ctx]
-     (let [[r g b] (or (:color attrs) [0.12 0.14 0.18])
-           s       (or (:text attrs) (apply str children) "")]
-       (text-wrapped (double r) (double g) (double b) s)))
-
-   :rules-table
-   ;; Measured columns: rule id fixed from widest id, when/then
-   ;; stretch and wrap -- equal thirds clipped B612 text.
-   (fn [{:keys [id rows]} _children _ctx]
-     (when (begin-table-ex (or id "rules") 3 (+ 34.0 (* 27.0 (inc (count rows)))))
-       (try
-         (setup-column "rule"
-                       (+ 24.0 (apply max 60.0
-                                      (map #(text-width (:id %)) rows))))
-         (setup-column "when" 0.0)
-         (setup-column "then" 0.0)
-         (headers-row)
-         (loop [rem rows]
-           (when (seq rem)
-             (let [row (first rem)]
-               (table-next-row)
-               (table-next-column) (text (:id row))
-               (table-next-column) (text-wrapped 0.12 0.14 0.18 (:when row))
-               (table-next-column) (text-wrapped 0.12 0.14 0.18 (:then row)))
-             (recur (rest rem))))
-         (finally
-           (end-table)))))
-
-   :flow-canvas
-   ;; Static begin + set-pos only on fit: node_begin reset the
-   ;; position every frame, so nodes could not be dragged.
-   ;; Spacing from measured title/decision widths + gap.
-   (fn [{:keys [fit-key nodes]} _children ctx]
-     (let [widths (mapv (fn [{:keys [label decision]}]
-                          (+ 44.0 (max (text-width label)
-                                       (text-width decision))))
-                        nodes)
-           fit?   (not= fit-key (:flow-fit-key ctx))
-           n      (count nodes)]
-       (nodes-begin)
-       (try
-         (loop [i 0 x 24.0]
-           (when (< i n)
-             (let [{:keys [id label decision]} (nth nodes i)]
-               (when fit?
-                 (node-set-pos id x 40.0))
-               (node-begin id label)
-               (try
-                 (node-input (+ 100 (* id 2)) "in")
-                 (node-output (+ 101 (* id 2)) decision)
-                 (finally (node-end)))
-               (recur (inc i) (+ x (nth widths i) 56.0)))))
-         (when fit?
-           (when-let [emit-fn (:emit! ctx)]
-             (emit-fn {:cmd :ui/set :key :flow-fit-key :value fit-key})))
-         (loop [i 0]
-           (when (< i (dec n))
-             (node-link i (+ 101 (* i 2)) (+ 100 (* (inc i) 2)))
-             (recur (inc i))))
-         (finally
-           (nodes-end)))))
-
-   :line-plot
-   (fn [{:keys [title series-label points]} _children _ctx]
-     (when (seq points)
-       (series-clear!)
-       (loop [rem points]
-         (when (seq rem)
-           (let [[x y] (first rem)]
-             (series-push! (double x) (double y)))
-           (recur (rest rem))))
-       (when (begin-plot title)
-         (try
-           (plot-line series-label)
-           (finally (end-plot))))))})
-
-(def ^:private studio-handlers
-  (merge uic/default-handlers app-handlers))
+(defn- render-decision-log! [log]
+  (ui/text! (str "decision log: " (count log) " entries"))
+  (doseq [entry (take-last 5 log)]
+    (ui/text! (str (:id entry) "  " (pr-str (:output entry))
+                   "  fired " (pr-str (:fired entry))))))
 
 (defn draw-frame! []
   (diag/ensure-init! "RULES_DEBUG" state
@@ -271,16 +264,32 @@
     (run-simulation! (:ruleset @state))
     (refresh-dashboard!))
   (swap! state update :frames inc)
-  (let [snapshot @state]
-    (try
-      (when (begin-window "Rule Studio")
-        (uic/render! (views/view-studio snapshot)
-                     {:emit!        emit!
-                      :confirm-atom state
-                      :flow-fit-key (:flow-fit-key snapshot)
-                      :handlers     studio-handlers}))
-      (finally
-        (end-window)))))
+  (let [{:keys [ruleset input author result log frames flow-fit-key
+                sim-lines sweep dash-lines dash-counts]} @state]
+    (ui/with-window! "Rule Studio"
+      (fn []
+        (if-not ruleset
+          (ui/muted! "Loading ruleset...")
+          (do
+            (ui/text! (views/project-header ruleset frames))
+            (ui/separator!)
+            (render-rules-table! ruleset)
+            (ui/separator!)
+            (render-author-section! ruleset author)
+            (ui/separator!)
+            (render-flow-section! ruleset flow-fit-key)
+            (ui/separator!)
+            (render-inputs-and-eval! ruleset input)
+            (ui/separator!)
+            (when result
+              (doseq [line (engine/explain result)]
+                (ui/text! line)))
+            (ui/separator!)
+            (render-simulation-section! ruleset sim-lines sweep)
+            (ui/separator!)
+            (render-dashboard-section! dash-lines dash-counts)
+            (ui/separator!)
+            (render-decision-log! log)))))))
 
-(defn -main [& args]
+(defn -main [& _args]
   (println "studio.core loaded; GUI entry is cpp/gui_main.cpp"))

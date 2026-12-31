@@ -1,12 +1,7 @@
 (ns studio.views
-  "Pure initial encoding of Rule Studio UI trees using `kit.ui-facade`
-   descriptors/surfaces and `kit.ui-components` Hiccup layout tags.
-
-   Pure, zero-C++ view constructors returning strictly Applicative Hiccup trees
-   with first-class facade descriptors and closed-choice command templates."
-  (:require [clojure.string :as str]
-            [kit.ui-facade :as facade]
-            [rules.engine :as engine]))
+  "Pure domain formatting, schema-input projection, and chart-point helpers for
+   Rule Studio. Zero C++, zero Hiccup ASTs, zero `kit.ui-facade`."
+  (:require [clojure.string :as str]))
 
 ;; ---------- Pure domain formatting & schema helpers ----------
 
@@ -25,7 +20,7 @@
 (def operator-options
   [:<= :>= :< :> := :!= :in :between])
 
-(def ^:private operator-labels
+(def operator-labels
   (into {} (map (fn [op] [op (name op)])) operator-options))
 
 (def default-author
@@ -74,7 +69,7 @@
                            (when (keyword? d) d)))
                        (:rules ruleset)))))
 
-(defn- keyword-labels [ks]
+(defn keyword-labels [ks]
   (into {} (map (fn [k] [k (name k)])) ks))
 
 (defn- pick-selected [opts candidate]
@@ -94,223 +89,95 @@
     {:id            (str (or (:id a) "new-rule"))
      :field         (pick-selected field-opts (:field a))
      :field-options field-opts
+     :field-labels  (keyword-labels field-opts)
      :op            (pick-selected operator-options (:op a))
      :value         (str (or (:value a) ""))
      :decision      (pick-selected dec-opts (:decision a))
-     :dec-options   dec-opts}))
+     :dec-options   dec-opts
+     :dec-labels    (keyword-labels dec-opts)}))
 
-;; ---------- Schema-driven sample input descriptors ----------
+;; ---------- Pure view-model projections ----------
 
-(defn- number-input-descriptor [ruleset field-name current]
-  (let [ts      (thresholds-for ruleset field-name)
-        raw-hi  (if (seq ts) (* 1.5 (double (apply max ts))) 100.0)
-        val     (double (if (number? current) current 0.0))
-        lo      (min 0.0 val)
-        hi      (max raw-hi val (+ lo 1.0))
-        clamped (max lo (min hi val))]
-    (facade/bounded-numeric (keyword (str "input-" (name field-name)))
-                            (name field-name)
-                            clamped
-                            lo
-                            hi
-                            [:assoc {:cmd :input/set :field field-name} :value])))
+(defn project-header
+  "Header text showing ruleset metadata and live frame counter."
+  [ruleset frames]
+  (str (:id ruleset) "  v" (:version ruleset)
+       "  owner " (:owner ruleset)
+       "  status " (:status ruleset)
+       "  hit-policy " (:hit-policy ruleset)
+       "  frame " frames))
 
-(defn- boolean-input-descriptor [_ruleset field-name current]
-  (facade/toggle (keyword (str "input-" (name field-name)))
-                 (name field-name)
-                 (boolean current)
-                 [:assoc {:cmd :input/set :field field-name} :value]))
+(defn project-rules-rows
+  "Projects pre-formatted decision-table rows for `ruleset`."
+  [ruleset]
+  (mapv (fn [rule]
+          {:id   (str (:id rule))
+           :when (format-when (:when rule))
+           :then (pr-str (:then rule))})
+        (:rules ruleset)))
 
-(defn- keyword-input-descriptor [ruleset field-name current]
-  (let [raw-opts (keyword-options ruleset field-name)
-        selected (cond
-                   (keyword? current) current
-                   (seq raw-opts)     (first raw-opts)
-                   :else              :none)
-        opts     (if (contains? (set raw-opts) selected)
-                   raw-opts
-                   (into [selected] raw-opts))]
-    (assoc (facade/selection (keyword (str "input-" (name field-name)))
-                             (name field-name)
-                             opts
-                             selected
-                             [:assoc {:cmd :input/set :field field-name} :value])
-           :labels (keyword-labels opts))))
+(defn project-flow-nodes
+  "Projects ImNodes flow-canvas node metadata for `ruleset`."
+  [ruleset]
+  {:fit-key [(:id ruleset) (count (:rules ruleset))]
+   :nodes   (vec (map-indexed
+                  (fn [i rule]
+                    {:id       i
+                     :label    (str (:id rule))
+                     :decision (str (get-in rule [:then :decision]))})
+                  (:rules ruleset)))})
 
-(defn- string-input-descriptor [_ruleset field-name current]
-  (facade/text-input (keyword (str "input-" (name field-name)))
-                     (name field-name)
-                     (str (or current ""))
-                     [:assoc {:cmd :input/set :field field-name} :value]))
-
-(def ^:private input-builders
-  {:number  number-input-descriptor
-   :boolean boolean-input-descriptor
-   :keyword keyword-input-descriptor
-   :string  string-input-descriptor})
-
-(defn input-descriptor
-  "Builds a `kit.ui-facade` descriptor for one ruleset input field."
+(defn project-input-field
+  "Projects a single schema-driven input field spec for immediate-mode rendering."
   [ruleset input field-spec]
   (let [field-name (:name field-spec)
         field-type (:type field-spec)
         current    (get input field-name)
-        builder    (get input-builders field-type)]
-    (if builder
-      (builder ruleset field-name current)
-      (facade/display (keyword (str "input-" (name field-name)))
-                      (str (name field-name) ": " (pr-str current))
-                      :muted))))
+        id         (keyword (str "input-" (name field-name)))
+        label      (name field-name)
+        tooltip    (str field-name " (" field-type ") from ruleset schema")]
+    (case field-type
+      :number
+      (let [ts      (thresholds-for ruleset field-name)
+            raw-hi  (if (seq ts) (* 1.5 (double (apply max ts))) 100.0)
+            val     (double (if (number? current) current 0.0))
+            lo      (min 0.0 val)
+            hi      (max raw-hi val (+ lo 1.0))
+            clamped (max lo (min hi val))]
+        {:type :number :id id :field field-name :label label :tooltip tooltip
+         :value clamped :lo lo :hi hi})
 
-;; ---------- Pure view constructors ----------
+      :boolean
+      {:type :boolean :id id :field field-name :label label :tooltip tooltip
+       :value (boolean current)}
 
-(defn view-header
-  "Header line showing ruleset metadata and live frame counter."
-  [ruleset frames]
-  [:text (str (:id ruleset) "  v" (:version ruleset)
-              "  owner " (:owner ruleset)
-              "  status " (:status ruleset)
-              "  hit-policy " (:hit-policy ruleset)
-              "  frame " frames)])
+      :keyword
+      (let [raw-opts (keyword-options ruleset field-name)
+            selected (cond
+                       (keyword? current) current
+                       (seq raw-opts)     (first raw-opts)
+                       :else              :none)
+            opts     (if (contains? (set raw-opts) selected)
+                       raw-opts
+                       (into [selected] raw-opts))]
+        {:type :keyword :id id :field field-name :label label :tooltip tooltip
+         :options opts :labels (keyword-labels opts) :selected selected})
 
-(defn view-rules-table
-  "Decision-table grid node with pre-formatted rule rows."
-  [ruleset]
-  [:rules-table
-   {:id   "rules"
-    :rows (mapv (fn [rule]
-                  {:id   (str (:id rule))
-                   :when (format-when (:when rule))
-                   :then (pr-str (:then rule))})
-                (:rules ruleset))}])
+      :string
+      {:type :string :id id :field field-name :label label :tooltip tooltip
+       :value (str (or current ""))}
 
-(defn view-author-section
-  "Rule authoring form surface plus Add/Save actions."
-  [ruleset author]
-  (let [{:keys [id field field-options op value decision dec-options]}
-        (resolve-author ruleset author)]
-    [:fragment
-     [:text "author a rule"]
-     (facade/surface
-      nil
-      [(assoc (facade/text-input :author-rule-id "rule id" id
-                                 [:assoc {:cmd :author/set :field :id} :value])
-              :width 200.0)
-       (assoc (facade/selection :author-field "field" field-options field
-                                [:assoc {:cmd :author/set :field :field} :value])
-              :width 220.0
-              :labels (keyword-labels field-options))
-       (assoc (facade/selection :author-op "operator" operator-options op
-                                [:assoc {:cmd :author/set :field :op} :value])
-              :width 140.0
-              :labels operator-labels)
-       (assoc (facade/text-input :author-value "value" value
-                                 [:assoc {:cmd :author/set :field :value} :value])
-              :width 140.0)
-       (assoc (facade/selection :author-decision "decision" dec-options decision
-                                [:assoc {:cmd :author/set :field :decision} :value])
-              :width 220.0
-              :labels (keyword-labels dec-options))])
-     [:row
-      (facade/state-changing :add-rule "Add rule" {:cmd :rule/add})
-      (facade/state-changing :save-ruleset "Save ruleset" {:cmd :ruleset/save})]]))
+      {:type :display :id id :field field-name :label label :tooltip tooltip
+       :text (str label ": " (pr-str current))})))
 
-(defn view-flow-section
-  "ImNodes rule flow canvas node."
-  [ruleset]
-  [:fragment
-   [:text "flow"]
-   [:flow-canvas
-    {:fit-key [(:id ruleset) (count (:rules ruleset))]
-     :nodes   (vec (map-indexed
-                    (fn [i rule]
-                      {:id       i
-                       :label    (str (:id rule))
-                       :decision (str (get-in rule [:then :decision]))})
-                    (:rules ruleset)))}]])
+(defn project-sweep-points
+  "Projects what-if sweep output points for ImPlot."
+  [sweep]
+  (mapv (fn [{:keys [value output]}]
+          [(double value) (decision-score output)])
+        sweep))
 
-(defn view-inputs-and-eval
-  "Schema-generated sample inputs (with tooltips) and Evaluate / Replay actions."
-  [ruleset input]
-  [:fragment
-   (mapv (fn [field-spec]
-           [:fragment
-            (input-descriptor ruleset input field-spec)
-            [:tooltip (str (:name field-spec) " (" (:type field-spec) ") from ruleset schema")]])
-         (:inputs ruleset))
-   [:row
-    (facade/primary :evaluate "Evaluate" :state-changing {:cmd :studio/evaluate})
-    (facade/benign :replay-log "Replay log" {:cmd :studio/replay-log})]])
-
-(defn view-explanation
-  "Evaluation explanation lines for the most recent result."
-  [result]
-  (when result
-    [:fragment
-     (mapv (fn [line] [:text line]) (engine/explain result))]))
-
-(defn view-simulation-section
-  "Phase-2 simulation lab surface, summary lines, and what-if ImPlot line chart."
-  [sim-lines sweep]
-  [:fragment
-   [:text "simulation lab"]
-   (facade/surface
-    nil
-    [(facade/benign :run-simulation "Run simulation" {:cmd :studio/run-simulation})])
-   (mapv (fn [line] [:text-wrapped {:color [0.12 0.14 0.18]} line]) sim-lines)
-   (when (seq sweep)
-     [:line-plot
-      {:title        "what-if: decision vs monthly income"
-       :series-label "0 ineligible, 1 review, 2 partial, 3 full, 4 crisis"
-       :points       (mapv (fn [{:keys [value output]}]
-                             [(double value) (decision-score output)])
-                           sweep)}])])
-
-(defn view-dashboard-section
-  "Monitoring dashboard surface, summary lines, and decision-count ImPlot chart."
-  [dash-lines dash-counts]
-  [:fragment
-   [:text "monitoring dashboard"]
-   (facade/surface
-    nil
-    [(facade/benign :refresh-dashboard "Refresh dashboard" {:cmd :studio/refresh-dashboard})])
-   (mapv (fn [line] [:text-wrapped {:color [0.12 0.14 0.18]} line]) dash-lines)
-   (when (seq dash-counts)
-     [:line-plot
-      {:title        "decisions by outcome (count)"
-       :series-label "count"
-       :points       (vec (map-indexed (fn [i v] [(double i) (double v)]) dash-counts))}])])
-
-(defn view-decision-log
-  "Recent decision log count and last five entries."
-  [log]
-  [:fragment
-   [:text (str "decision log: " (count log) " entries")]
-   (mapv (fn [entry]
-           [:text (str (:id entry) "  " (pr-str (:output entry))
-                       "  fired " (pr-str (:fired entry)))])
-         (take-last 5 log))])
-
-(defn view-studio
-  "Top-level pure Hiccup + `kit.ui-facade` tree for Rule Studio."
-  [{:keys [ruleset input author result log frames sim-lines sweep dash-lines dash-counts]}]
-  (if-not ruleset
-    [:text {:tone :muted} "Loading ruleset..."]
-    [:fragment
-     (view-header ruleset frames)
-     [:sep]
-     (view-rules-table ruleset)
-     [:sep]
-     (view-author-section ruleset author)
-     [:sep]
-     (view-flow-section ruleset)
-     [:sep]
-     (view-inputs-and-eval ruleset input)
-     [:sep]
-     (view-explanation result)
-     [:sep]
-     (view-simulation-section sim-lines sweep)
-     [:sep]
-     (view-dashboard-section dash-lines dash-counts)
-     [:sep]
-     (view-decision-log log)]))
+(defn project-dashboard-points
+  "Projects decision-count bars/points for ImPlot."
+  [dash-counts]
+  (vec (map-indexed (fn [i v] [(double i) (double v)]) dash-counts)))
