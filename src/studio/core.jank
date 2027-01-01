@@ -1,5 +1,5 @@
 (ns studio.core
-  "Rule Studio thin immediate-mode shell (Kit 0.6.0 `kit.imgui`).
+  "Rule Studio thin immediate-mode shell (`kit.imgui`).
    Pure schema/formatting projections live in `studio.views`; this module
    renders panes directly with `kit.imgui`, ImNodes, and ImPlot."
   (:require [kit.diag :as diag]
