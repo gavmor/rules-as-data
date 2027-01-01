@@ -1,5 +1,5 @@
 {:app/name "rules-as-data"
- :kit/version "0.5.12"
+ :kit/version "0.6.0"
  :binaries
  [{:name "rules" :kind :console :entry cli.core
    :capabilities #{:diag/palanteer}}

@@ -24,13 +24,14 @@ working directory (see [Rule Studio](rule-studio.md#what-it-loads)).
 
 See [Development](development.md). Short version:
 
+Built with the [cljn-cosmo](https://github.com/gavmor/cljn-cosmo)
+kit **0.6.0** (pinned as `:kit/version` in `app.edn`; the kit's
+jank CLI at `bin/cosmo` replaces the old Leiningen plugin — no Java
+anywhere in the build). With a kit checkout beside this repo:
+
 ```sh
-mise install        # cosmocc + cmake pins
-mise run fetch      # host jank + vendored clojurenative
-mise run fetch-gui  # cosmo-sokol/sokol/imgui/implot pins
-mise run test       # engine tests on host jank
-mise run studio     # -> target/rules-studio.com
-mise run cli        # -> target/rules.com
+../cljn-cosmo/bin/cosmo doctor          # host prerequisites
+../cljn-cosmo/bin/cosmo build .         # -> target/rules.com + target/rules-studio.com
 ```
 
 ## First evaluation (CLI)

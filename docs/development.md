@@ -2,8 +2,12 @@
 
 ## Prerequisites
 
-- [mise](https://mise.jdx.dev/) — pins cosmocc 5.1.0 and cmake
-  declaratively in `mise.toml`, and provides the task runner.
+- A checkout of the [cljn-cosmo](https://github.com/gavmor/cljn-cosmo)
+  kit beside this repo (`../cljn-cosmo`), at the version pinned as
+  `:kit/version` in `app.edn` (currently **0.6.0**). The kit's jank
+  CLI (`bin/cosmo`) bootstraps the pinned host jank itself; there is
+  no Java or Leiningen prerequisite. `mise install` in the kit
+  checkout provides the pinned cosmocc/cmake/ninja.
 - A C++ host toolchain for host jank's PCH (gcc-14 headers on
   Ubuntu 24.04), plus X11/GL libraries and Xvfb to run/smoke the
   studio: `libstdc++-14-dev gcc-14 g++-14 xvfb libx11-6 libxi6
@@ -13,64 +17,68 @@
 ## Build
 
 ```sh
-mise install        # cosmocc + cmake from mise.toml pins
-mise run fetch      # host jank (.deb extract) + vendor/clojurenative
-mise run fetch-gui  # pinned cosmo-sokol / sokol / imgui / implot
-mise run sysroot    # cross-compile runtime into .cosmo-sysroot (slow once, cached)
-mise run test       # engine tests on host jank
-mise run cli        # -> target/rules.com
-mise run studio     # -> target/rules-studio.com
+../cljn-cosmo/bin/cosmo doctor   # host prerequisites, with install hints
+../cljn-cosmo/bin/cosmo build .  # -> target/rules.com + target/rules-studio.com
 ```
 
 Notes:
 
-- The sysroot build is the expensive step (~15–20 min at `JOBS=1`);
-  it is incremental and cached in CI. Memory-capped builders need
-  `SEQUENTIAL=1` (compile the x86_64/aarch64 pair one arch at a time)
-  — CI sets it, along with `JANK_COSMO_OPT=-O0`.
-- `emit-cpp.sh` AOT-compiles a namespace and its dependencies to C++
-  under `target/gen-*`; `build-app.sh` / `build-gui.sh` link the APE.
-  Entry namespaces are env-parameterized (`ENTRY_NS`,
-  `GUI_ENTRY_NS`, …) — see cljn-cosmo#1.
+- `bin/cosmo build` reads `:kit/version` from `app.edn`, resolves
+  the matching prebuilt kit archive (SHA-256 verified, cached under
+  `~/.cache/cljn-cosmo`), and builds every binary declared there.
+  `--source-build` builds the kit from source instead (the sysroot
+  cross-compile is the expensive step, ~15–20 min at `JOBS=1`,
+  incremental and cached).
+- Upgrading the kit is bumping `:kit/version` in `app.edn` and the
+  reusable-workflow pin in `.github/workflows/release.yml` together.
 - Everything generated (`target/`, `vendor/`, `.cosmo-sysroot/`,
   `.toolchain/`, `*.com`, `decisions.edn`) is gitignored.
 
 ## Tests
 
+The CI test suites run on host jank with the kit sources on the
+module path (the same `test-command` the reusable workflow runs):
+
 ```sh
-mise run test
+JANK_BIN=../cljn-cosmo/.toolchain/host-jank/usr/local/bin/jank
+KIT_DIR=../cljn-cosmo
+"$JANK_BIN" --module-path src:test:$KIT_DIR/src run-main rules.engine-test
+"$JANK_BIN" --module-path src:test:$KIT_DIR/src run-main rules.simulate-test
+"$JANK_BIN" --module-path src:test:$KIT_DIR/src run-main rules.release-test
+"$JANK_BIN" --module-path src:test:$KIT_DIR/src run-main studio.views-test
 ```
 
-`test/rules/engine_test.jank` runs on host jank against the real
-example rule set: validation, each hit policy, `:unique` violation,
-invalid operator, and decide→replay reproduction. It prints
-`ALL PASS` or throws. Add cases there for engine changes; the CLI
-and studio are covered by CI smoke tests (below).
+`test/rules/engine_test.jank` runs against the real example rule
+set: validation, each hit policy, `:unique` violation, invalid
+operator, and decide→replay reproduction. `studio.views-test`
+exercises the pure view-model helpers headlessly. Add cases there for engine/view changes; the CLI and
+studio binaries are covered by CI smoke tests (below).
 
 ## CI/CD
 
-`.github/workflows/release.yml`, on every push to `main`:
+`.github/workflows/release.yml`, on every push to `main`: a thin
+caller of the kit's reusable `build-app.yml@v0.6.0` workflow (which
+reads `:kit/version` from `app.edn`, checks out that kit tag, runs
+`bin/cosmo doctor`, the host-jank test suites above, and
+`bin/cosmo build`), then:
 
-1. fetch host jank / vendor / GUI deps (cached);
-2. build sysroot (cached);
-3. engine tests on host jank;
-4. build `rules.com` and `rules-studio.com`;
-5. smoke test: CLI `validate` + `eval` (asserting the exact output)
-   + `replay` (asserting `reproduces`); studio 60 frames under Xvfb;
-   `MZqFpD` APE magic on both binaries;
-6. publish a `main-<sha7>` GitHub release with both binaries and
+1. smoke test on Linux, macOS, and Windows: CLI `validate` + `eval`
+   (asserting the exact output) + `replay` (asserting `reproduces`)
+   and the wider CLI surface; studio 60 frames (Xvfb on Linux, Mesa
+   llvmpipe on Windows); `MZqFpD` APE magic on both binaries;
+2. publish a `main-<sha7>` GitHub release with both binaries and
    `SHA256SUMS`. **Red build, no release.**
 
 ## Framework workflow
 
-This repo forked from
-[gavmor/cljn-cosmo](https://github.com/gavmor/cljn-cosmo)
-(`framework` remote) and uses it as the framework. When building on
-it hits friction — hardcoded entry points, missing bridge widgets,
-build-script assumptions — the fix goes **upstream as a PR** on a
-`framework/*` branch, gets verified against the framework's own
-samples, and is merged back here so this repo builds today, without waiting
-for the upstream merge.
+This repo consumes
+[gavmor/cljn-cosmo](https://github.com/gavmor/cljn-cosmo) as a
+versioned build kit: `app.edn` pins `:kit/version` (0.6.0) and the
+workflow pins the matching reusable-workflow tag; no build
+machinery lives here. When building on it hits friction — hardcoded
+entry points, missing bridge widgets, build assumptions — the fix
+goes **upstream in the kit**, and this repo picks it up by bumping
+the two pins together.
 
 App-level workarounds (jank stdlib gaps, EDN reading, exception
 types) stay in this repo and are documented in
@@ -81,12 +89,12 @@ types) stay in this repo and are documented in
 ```
 src/rules/engine.jank    pure engine: validate / evaluate / explain
 src/rules/store.jank     EDN persistence, decision log, replay
-src/studio/core.jank     Rule Studio GUI
+src/studio/core.jank     Rule Studio GUI shell (command dispatch)
+src/studio/views.jank    pure view-model helpers for the studio
 src/cli/core.jank        CLI commands
 examples/                sample rule sets
-test/rules/              engine tests (host jank)
+test/                    host-jank test suites (rules + studio views)
 docs/                    this documentation
-cpp/ scripts/            framework: bridge, entry points, build scripts
-.github/workflows/       CI release pipeline
-mise.toml                toolchain pins + tasks
+app.edn                  kit manifest: :kit/version + declared binaries
+.github/workflows/       thin caller of the kit reusable workflow
 ```

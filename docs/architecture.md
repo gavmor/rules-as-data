@@ -47,7 +47,9 @@ unchanged.
 
 This repository forked from
 [gavmor/cljn-cosmo](https://github.com/gavmor/cljn-cosmo) and uses it
-as its framework. cljn-cosmo AOT-compiles jank (ClojureNative)
+as its framework, consumed as a versioned build kit (0.6.0, pinned
+in `app.edn`; built via the kit's `bin/cosmo` jank CLI — no Java).
+cljn-cosmo AOT-compiles jank (ClojureNative)
 namespaces to C++, cross-compiles the jank static runtime with
 Cosmopolitan's `cosmoc++`, and links a single fat APE `.com` binary
 (x86_64 + aarch64). The GUI stack is native Dear ImGui + ImPlot over

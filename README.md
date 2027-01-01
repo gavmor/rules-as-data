@@ -77,18 +77,21 @@ d-1797098671-1 reproduces
 
 ## Build
 
+Built with the [cljn-cosmo](https://github.com/gavmor/cljn-cosmo)
+kit **0.6.0** (pinned as `:kit/version` in `app.edn`; the kit's
+jank CLI at `bin/cosmo` replaces the old Leiningen plugin — no Java
+anywhere in the build). With a kit checkout beside this repo:
+
 ```sh
-mise install        # cosmocc + cmake pins
-mise run fetch      # host jank + vendored clojurenative
-mise run fetch-gui  # cosmo-sokol/sokol/imgui/implot pins
-mise run test       # engine tests on host jank
-mise run studio     # -> target/rules-studio.com
-mise run cli        # -> target/rules.com
+../cljn-cosmo/bin/cosmo doctor          # host prerequisites
+../cljn-cosmo/bin/cosmo build .         # -> target/rules.com + target/rules-studio.com
 ```
 
-CI builds both binaries on every push to `main`, smoke-tests them
-(CLI eval/replay; studio 60 frames under Xvfb), and publishes them as
-a `main-<sha7>` GitHub release. Red build, no release.
+CI builds both binaries on every push to `main` (the kit's reusable
+`build-app.yml@v0.6.0` workflow, which reads `:kit/version` from
+`app.edn`), runs the host-jank test suites, smoke-tests the APEs on
+Linux/macOS/Windows, and publishes them as a `main-<sha7>` GitHub
+release. Red build, no release.
 
 ## Framework relationship
 
